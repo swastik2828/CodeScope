@@ -1,0 +1,400 @@
+{
+ "RepositoryName": ".",
+ "Files": [
+  {
+   "Path": "cmd/codescope/main.go",
+   "Package": "main",
+   "Imports": [
+    "flag",
+    "fmt",
+    "log",
+    "os",
+    "time",
+    "github.com/swastik2828/CodeScope/internal/graph",
+    "github.com/swastik2828/CodeScope/internal/metrics",
+    "github.com/swastik2828/CodeScope/internal/model",
+    "github.com/swastik2828/CodeScope/internal/parser",
+    "github.com/swastik2828/CodeScope/internal/report",
+    "github.com/swastik2828/CodeScope/internal/scanner"
+   ],
+   "Functions": [
+    {
+     "Name": "main",
+     "Type": "function",
+     "File": "cmd/codescope/main.go",
+     "Package": "main",
+     "Exported": false,
+     "Complexity": 22,
+     "Lines": 131
+    },
+    {
+     "Name": "printUsage",
+     "Type": "function",
+     "File": "cmd/codescope/main.go",
+     "Package": "main",
+     "Exported": false,
+     "Complexity": 1,
+     "Lines": 4
+    }
+   ],
+   "Complexity": 23,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/config/config.go",
+   "Package": "config",
+   "Imports": [
+    "os",
+    "gopkg.in/yaml.v3"
+   ],
+   "Functions": [
+    {
+     "Name": "LoadConfig",
+     "Type": "function",
+     "File": "internal/config/config.go",
+     "Package": "config",
+     "Exported": true,
+     "Complexity": 3,
+     "Lines": 13
+    }
+   ],
+   "Complexity": 3,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/graph/cycles.go",
+   "Package": "graph",
+   "Imports": [
+    "fmt"
+   ],
+   "Functions": [
+    {
+     "Name": "DetectCycles",
+     "Type": "method",
+     "File": "internal/graph/cycles.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 9,
+     "Lines": 41
+    },
+    {
+     "Name": "FormatCycle",
+     "Type": "function",
+     "File": "internal/graph/cycles.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 3,
+     "Lines": 9
+    }
+   ],
+   "Complexity": 12,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/graph/cycles_test.go",
+   "Package": "graph",
+   "Imports": [
+    "testing"
+   ],
+   "Functions": [
+    {
+     "Name": "TestDetectCycles",
+     "Type": "function",
+     "File": "internal/graph/cycles_test.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 4,
+     "Lines": 24
+    }
+   ],
+   "Complexity": 4,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/graph/graph.go",
+   "Package": "graph",
+   "Imports": [
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "NewGraph",
+     "Type": "function",
+     "File": "internal/graph/graph.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 1,
+     "Lines": 5
+    },
+    {
+     "Name": "Addnode",
+     "Type": "method",
+     "File": "internal/graph/graph.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 1,
+     "Lines": 2
+    },
+    {
+     "Name": "AddEdge",
+     "Type": "method",
+     "File": "internal/graph/graph.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 1,
+     "Lines": 4
+    },
+    {
+     "Name": "BuildFromFiles",
+     "Type": "method",
+     "File": "internal/graph/graph.go",
+     "Package": "graph",
+     "Exported": true,
+     "Complexity": 4,
+     "Lines": 9
+    }
+   ],
+   "Complexity": 7,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/metrics/health.go",
+   "Package": "metrics",
+   "Imports": [
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "NewEngine",
+     "Type": "function",
+     "File": "internal/metrics/health.go",
+     "Package": "metrics",
+     "Exported": true,
+     "Complexity": 1,
+     "Lines": 2
+    },
+    {
+     "Name": "Calculate",
+     "Type": "method",
+     "File": "internal/metrics/health.go",
+     "Package": "metrics",
+     "Exported": true,
+     "Complexity": 7,
+     "Lines": 34
+    }
+   ],
+   "Complexity": 8,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/model/metrics.go",
+   "Package": "model",
+   "Imports": null,
+   "Functions": null,
+   "Complexity": 0,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/model/repository.go",
+   "Package": "model",
+   "Imports": null,
+   "Functions": null,
+   "Complexity": 0,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/model/symbol.go",
+   "Package": "model",
+   "Imports": null,
+   "Functions": null,
+   "Complexity": 0,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/parser/go_parser.go",
+   "Package": "parser",
+   "Imports": [
+    "go/ast",
+    "go/parser",
+    "go/token",
+    "strings",
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "NewGoParser",
+     "Type": "function",
+     "File": "internal/parser/go_parser.go",
+     "Package": "parser",
+     "Exported": true,
+     "Complexity": 1,
+     "Lines": 2
+    },
+    {
+     "Name": "Parse",
+     "Type": "method",
+     "File": "internal/parser/go_parser.go",
+     "Package": "parser",
+     "Exported": true,
+     "Complexity": 6,
+     "Lines": 55
+    }
+   ],
+   "Complexity": 7,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/report/html.go",
+   "Package": "report",
+   "Imports": [
+    "html/template",
+    "os",
+    "path/filepath",
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "GenerateHTML",
+     "Type": "function",
+     "File": "internal/report/html.go",
+     "Package": "report",
+     "Exported": true,
+     "Complexity": 4,
+     "Lines": 19
+    }
+   ],
+   "Complexity": 4,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/report/json.go",
+   "Package": "report",
+   "Imports": [
+    "encoding/json",
+    "os",
+    "path/filepath",
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "GenerateJSON",
+     "Type": "function",
+     "File": "internal/report/json.go",
+     "Package": "report",
+     "Exported": true,
+     "Complexity": 3,
+     "Lines": 16
+    }
+   ],
+   "Complexity": 3,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/scanner/ignore.go",
+   "Package": "scanner",
+   "Imports": [
+    "strings"
+   ],
+   "Functions": [
+    {
+     "Name": "isIgnored",
+     "Type": "function",
+     "File": "internal/scanner/ignore.go",
+     "Package": "scanner",
+     "Exported": false,
+     "Complexity": 5,
+     "Lines": 13
+    }
+   ],
+   "Complexity": 5,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/scanner/ignore_test.go",
+   "Package": "scanner",
+   "Imports": [
+    "testing"
+   ],
+   "Functions": [
+    {
+     "Name": "TestIsIgnored",
+     "Type": "function",
+     "File": "internal/scanner/ignore_test.go",
+     "Package": "scanner",
+     "Exported": true,
+     "Complexity": 3,
+     "Lines": 41
+    }
+   ],
+   "Complexity": 3,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/scanner/language.go",
+   "Package": "scanner",
+   "Imports": [
+    "path/filepath"
+   ],
+   "Functions": [
+    {
+     "Name": "detectLanguage",
+     "Type": "function",
+     "File": "internal/scanner/language.go",
+     "Package": "scanner",
+     "Exported": false,
+     "Complexity": 14,
+     "Lines": 30
+    }
+   ],
+   "Complexity": 14,
+   "Lines": 0
+  },
+  {
+   "Path": "internal/scanner/scanner.go",
+   "Package": "scanner",
+   "Imports": [
+    "os",
+    "path/filepath",
+    "github.com/swastik2828/CodeScope/internal/config",
+    "github.com/swastik2828/CodeScope/internal/model"
+   ],
+   "Functions": [
+    {
+     "Name": "NewScanner",
+     "Type": "function",
+     "File": "internal/scanner/scanner.go",
+     "Package": "scanner",
+     "Exported": true,
+     "Complexity": 3,
+     "Lines": 13
+    },
+    {
+     "Name": "Scan",
+     "Type": "method",
+     "File": "internal/scanner/scanner.go",
+     "Package": "scanner",
+     "Exported": true,
+     "Complexity": 9,
+     "Lines": 51
+    }
+   ],
+   "Complexity": 12,
+   "Lines": 0
+  }
+ ],
+ "Languages": [
+  {
+   "Name": "Go",
+   "Count": 16
+  }
+ ],
+ "Metrics": {
+  "TotalFiles": 16,
+  "TotalLines": 0,
+  "TotalFunctions": 21,
+  "TotalDependencies": 0,
+  "TotalComplexity": 105,
+  "HealthScore": 100
+ },
+ "Cycles": null
+}
