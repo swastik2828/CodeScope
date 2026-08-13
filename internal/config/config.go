@@ -2,38 +2,63 @@ package config
 
 import (
 	"os"
-
-	yaml "gopkg.in/yaml.v3"
+	"gopkg.in/yaml.v3"
 )
 
+// Config represents the overall application settings
 type Config struct {
-	Version int `yaml:"version"`
-	project struct {
-		Name string `yaml:"name"`
-	} `yaml:"analysis"`
-	Ignore  []string `yaml:"ignore"`
-	Metrics struct {
-		Complexity   bool `yaml:"complexity"`
-		Dependecies  bool `yaml:"dependecies"`
-		APIDetection bool `yaml:"api_detection"`
-	} `yaml:"metrics"`
-	Output struct {
-		Directory string `yaml:"directory"`
-		Format    string `yaml:"format"`
-	} `yaml:"output"`
+	Profiles    map[string]Profile `yaml:"profiles"`
+	Limits      ResourceLimits     `yaml:"limits"`
+	QualityGate QualityGate        `yaml:"qualityGate"`
+	Ignore      []string           `yaml:"ignore"` // Added to satisfy scanner.go
 }
 
-func LoadConfig(path string) (*Config, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
+type Profile struct {
+	Complexity   bool `yaml:"complexity"`
+	Dependencies bool `yaml:"dependencies"`
+	DeepGraph    bool `yaml:"deep_graph"`
+	Centrality   bool `yaml:"centrality"`
+	Cycles       bool `yaml:"cycles"`
+}
 
-	var cfg Config
-	decoder := yaml.NewDecoder(file)
-	if err := decoder.Decode(&cfg); err != nil {
+type ResourceLimits struct {
+	MaxFiles          int   `yaml:"max_files"`
+	MaxFileSize       int64 `yaml:"max_file_size"`
+	MaxRepositorySize int64 `yaml:"max_repository_size"`
+	Workers           int   `yaml:"workers"`
+}
+
+type QualityGate struct {
+	MinimumHealth     int `yaml:"minimumHealth"`
+	MaxCriticalIssues int `yaml:"maxCriticalIssues"`
+	MaxHighIssues     int `yaml:"maxHighIssues"`
+	MaxCycles         int `yaml:"maxCycles"`
+}
+
+// LoadConfig returns *Config to maintain backward compatibility
+func LoadConfig(path string) (*Config, error) {
+	cfg := &Config{
+		Profiles: map[string]Profile{
+			"default": {Complexity: true, Dependencies: true, DeepGraph: true, Cycles: true},
+			"fast":    {Complexity: true, Dependencies: true, DeepGraph: false, Cycles: false},
+		},
+		Limits: ResourceLimits{
+			MaxFiles:          100000,
+			MaxFileSize:       10 * 1024 * 1024,
+			MaxRepositorySize: 500 * 1024 * 1024,
+		},
+		// Provide default ignore patterns for the scanner
+		Ignore: []string{".git", "node_modules", "vendor", "dist", "build"},
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil
+		}
 		return nil, err
 	}
-	return &cfg, nil
+
+	err = yaml.Unmarshal(data, cfg)
+	return cfg, err
 }

@@ -1,22 +1,33 @@
 package scanner
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 
 var defaultIgnores = []string{
-	".git", "node_modules", "vendor", "dist", " build", "coverage", ".next", "target", "bin", "obj", "__pycache__",
-
+	".git", "node_modules", "vendor", "dist", "build", "coverage", ".next", "target", "bin", "obj", "__pycache__",
 }
 
 func isIgnored(path string, customIgnores []string) bool {
+	cleanPath := filepath.ToSlash(path)
 	for _, ignore := range defaultIgnores {
-		if strings.Contains(path, "/"+ignore+"/") || strings.HasSuffix(path, "/"+ignore) || path == ignore {
+		ig := strings.TrimSpace(ignore)
+		if ig == "" {
+			continue
+		}
+		if cleanPath == ig || strings.HasPrefix(cleanPath, ig+"/") || strings.Contains(cleanPath, "/"+ig+"/") || strings.HasSuffix(cleanPath, "/"+ig) {
 			return true
 		}
 	}
 
 	for _, ignore := range customIgnores {
-		if strings.Contains(path, ignore) {
+		ig := strings.TrimSpace(ignore)
+		if ig == "" {
+			continue
+		}
+		if cleanPath == ig || strings.HasPrefix(cleanPath, ig+"/") || strings.Contains(cleanPath, "/"+ig+"/") || strings.HasSuffix(cleanPath, "/"+ig) || strings.Contains(cleanPath, ig) {
 			return true
 		}
 	}
