@@ -383,7 +383,9 @@ Every contribution helps improve the project.
 
 ## 📄 License
 
-This project is open source. See the repository for the applicable license and usage terms.
+CodeScope is licensed under the MIT License.
+
+See the [LICENSE](LICENSE) file for details.
 
 ---
 
