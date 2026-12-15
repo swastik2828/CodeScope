@@ -76,7 +76,7 @@ CodeScope attempts to answer these questions automatically.
 
 ### Prerequisites
 
-Make sure you have **Go 1.21 or later** installed.
+Make sure you have **Go 1.26 or later** installed.
 
 Check your Go version:
 
