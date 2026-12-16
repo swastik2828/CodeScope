@@ -76,7 +76,11 @@ CodeScope attempts to answer these questions automatically.
 
 ### Prerequisites
 
-Make sure you have **Go 1.26 or later** installed.
+CodeScope requires **Go 1.26.5 or later**, as declared in `go.mod`.
+
+If your installed Go command uses `GOTOOLCHAIN=auto`, it can select a newer
+toolchain and download it if needed. If downloads are disabled (for example,
+with `GOTOOLCHAIN=local`), install Go 1.26.5 or later before building.
 
 Check your Go version:
 
