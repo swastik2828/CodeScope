@@ -5,15 +5,18 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
+	"syscall"
+	"time"
 
+	"github.com/swastik2828/CodeScope/internal/analyzer"
 	"github.com/swastik2828/CodeScope/internal/config"
-	"github.com/swastik2828/CodeScope/internal/graph"
-	"github.com/swastik2828/CodeScope/internal/metrics"
 	"github.com/swastik2828/CodeScope/internal/model"
-	"github.com/swastik2828/CodeScope/internal/parser"
 	"github.com/swastik2828/CodeScope/internal/report"
+	"github.com/swastik2828/CodeScope/internal/scanner"
 	"github.com/swastik2828/CodeScope/internal/source"
 )
 
@@ -48,7 +51,9 @@ func main() {
 }
 
 func runAnalysis(target, branch string, ciMode bool, format string) {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	var resolver source.Resolver
 
 	isGitHubTarget := strings.Contains(target, "github.com") ||
@@ -63,7 +68,9 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 		}
 	}
 
+	srcType := "local"
 	if isGitHubTarget {
+		srcType = "github"
 		resolver = source.NewGitHubResolverWithBranch("", branch)
 		fmt.Printf("Resolving remote repository: %s (branch: %s)...\n", target, branch)
 	} else {
@@ -82,198 +89,110 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 	cfg, err := config.LoadConfig(".codescope.yaml")
 	if err != nil {
 		fmt.Printf("Warning: Failed to load config, using defaults: %v\n", err)
+		cfg = &config.Config{
+			Ignore: []string{".git", "node_modules", "vendor", "dist", "build"},
+		}
 	}
 
-	// 2. Scan Repository & Build Graph Data
+	// 2. Register supported language adapters
+	registry, err := analyzer.NewDefaultRegistry()
+	if err != nil {
+		fmt.Printf("Error initializing language registry: %v\n", err)
+		os.Exit(1)
+	}
+
+	// 3. Discover repository files (respecting ignore rules, symlinks, and max file count)
 	fmt.Println("Scanning repository structure...")
-	var scannedFiles []model.FileNode
-	var edges []model.Edge
-	edgeMap := make(map[string]bool)
-	fileImportsMap := make(map[string][]string)
+	var filePaths []string
+	var maxFiles int
+	if cfg != nil {
+		maxFiles = cfg.Limits.MaxFiles
+	}
 
-	goParser := parser.NewGoParser()
-
-	// Walk the repository to process all files
-	err = filepath.Walk(repo.Path, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-
-		relPath, _ := filepath.Rel(repo.Path, path)
-		cleanPath := filepath.ToSlash(relPath)
-
-		// Skip ignored files/directories
-		for _, ignoreDir := range cfg.Ignore {
-			if strings.Contains(cleanPath, ignoreDir) {
-				return nil
-			}
-		}
-
-		// Read file content
-		contentBytes, err := os.ReadFile(path)
+	walkErr := filepath.Walk(repo.Path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
-		lines := strings.Split(string(contentBytes), "\n")
-		loc := len(lines)
-
-		ext := strings.ToLower(filepath.Ext(info.Name()))
-		pkgName := filepath.Base(filepath.Dir(path))
-		if pkgName == "." {
-			pkgName = "main"
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 
-		language := "Go"
-		switch ext {
-		case ".go":
-			language = "Go"
-		case ".js":
-			language = "JavaScript"
-		case ".ts", ".tsx":
-			language = "TypeScript"
-		case ".py":
-			language = "Python"
-		case ".c", ".h":
-			language = "C"
-		case ".cpp", ".hpp", ".cc":
-			language = "C++"
-		case ".java":
-			language = "Java"
-		case ".rs":
-			language = "Rust"
-		case ".html", ".htm":
-			language = "HTML"
-		case ".css":
-			language = "CSS"
-		default:
-			language = "Other"
+		// Never follow symlinks outside the repository root.
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil
 		}
 
-		fileNode := model.FileNode{
-			Path:       cleanPath,
-			Language:   language,
-			Package:    pkgName,
-			Lines:      loc,
-			CodeLines:  loc,
-			Complexity: 1,
+		relPath, err := filepath.Rel(repo.Path, path)
+		if err != nil {
+			return nil
+		}
+		cleanPath := filepath.ToSlash(relPath)
+		if cleanPath == "." {
+			return nil
 		}
 
-		if ext == ".go" {
-			parsed, parseErr := goParser.Parse(path)
-			if parseErr == nil {
-				fileNode.Package = parsed.Package
-				fileNode.Complexity = parsed.Complexity
-				fileImportsMap[cleanPath] = parsed.Imports
-
-				var symbols []model.Symbol
-				for _, fn := range parsed.Functions {
-					vis := "private"
-					if fn.Exported {
-						vis = "public"
-					}
-					symbols = append(symbols, model.Symbol{
-						Name:       fn.Name,
-						Visibility: vis,
-						Lines:      fn.Lines,
-						Complexity: fn.Complexity,
-					})
-				}
-				fileNode.Functions = symbols
+		if info.IsDir() {
+			if scanner.IsIgnored(cleanPath, cfg.Ignore) {
+				return filepath.SkipDir
 			}
+			return nil
 		}
 
-		scannedFiles = append(scannedFiles, fileNode)
+		if scanner.IsIgnored(cleanPath, cfg.Ignore) {
+			return nil
+		}
+
+		if maxFiles > 0 && len(filePaths) >= maxFiles {
+			fmt.Printf("Warning: Reached max file limit (%d); remaining files skipped.\n", maxFiles)
+			return filepath.SkipAll
+		}
+
+		filePaths = append(filePaths, cleanPath)
 		return nil
 	})
-
-	// 3. Generate File-to-File Connection Edges
-	for _, srcFile := range scannedFiles {
-		// A. Generate intra-package / directory connection edges
-		for _, tgtFile := range scannedFiles {
-			if srcFile.Path != tgtFile.Path && srcFile.Package == tgtFile.Package {
-				edgeID := srcFile.Path + "->" + tgtFile.Path
-				if !edgeMap[edgeID] {
-					edgeMap[edgeID] = true
-					edges = append(edges, model.Edge{
-						ID:     edgeID,
-						From:   srcFile.Path,
-						To:     tgtFile.Path,
-						Type:   "package",
-						Weight: 1,
-					})
-				}
-			}
-		}
-
-		// B. Generate import-based file connection edges
-		if imports, ok := fileImportsMap[srcFile.Path]; ok {
-			for _, imp := range imports {
-				for _, tgtFile := range scannedFiles {
-					if srcFile.Path == tgtFile.Path {
-						continue
-					}
-
-					tgtDir := filepath.Dir(tgtFile.Path)
-					if strings.HasSuffix(imp, "/"+tgtFile.Package) || strings.HasSuffix(imp, "/"+tgtDir) || strings.Contains(imp, tgtDir) {
-						edgeID := srcFile.Path + "->" + tgtFile.Path
-						if !edgeMap[edgeID] {
-							edgeMap[edgeID] = true
-							edges = append(edges, model.Edge{
-								ID:     edgeID,
-								From:   srcFile.Path,
-								To:     tgtFile.Path,
-								Type:   "import",
-								Weight: 1,
-							})
-						}
-					}
-				}
-			}
-		}
+	if walkErr != nil {
+		fmt.Printf("Error scanning repository: %v\n", walkErr)
+		os.Exit(1)
 	}
 
-	// 4. Calculate Graph SCCs & Health Metrics
-	graphEngine := graph.NewGraph()
-	for _, edge := range edges {
-		graphEngine.AddEdge(edge.From, edge.To, edge.Type, edge.Weight)
+	// 4. Run the unified multi-language orchestrator
+	workers := 0
+	var maxFileSize int64
+	if cfg != nil {
+		workers = cfg.Limits.Workers
+		maxFileSize = cfg.Limits.MaxFileSize
 	}
 
-	detectedCycles := graphEngine.DetectCycles()
-	var issues []model.Issue
-	for _, cycle := range detectedCycles {
-		if len(cycle) > 1 {
-			issues = append(issues, model.Issue{
-				Rule:        "Circular Dependency",
-				Severity:    "HIGH",
-				File:        strings.Join(cycle, " -> "),
-				Description: fmt.Sprintf("Circular dependency detected involving files: %s", strings.Join(cycle, " -> ")),
-			})
-		}
+	orch := analyzer.NewOrchestrator(registry, workers, 30*time.Second)
+	if maxFileSize > 0 {
+		orch.SetMaxFileSize(maxFileSize)
 	}
 
+	fileProvider := func(relPath string) ([]byte, error) {
+		fullPath := filepath.Join(repo.Path, filepath.FromSlash(relPath))
+		return os.ReadFile(fullPath)
+	}
+
+	output, orchErr := orch.AnalyzeWithReport(ctx, filePaths, fileProvider)
+	if orchErr != nil {
+		fmt.Printf("Warning: Analysis ended with error: %v\n", orchErr)
+	}
+
+	// 5. Build backward-compatible AnalysisReport
 	fmt.Println("Calculating metrics and health score...")
-	healthEngine := metrics.NewHealthEngine()
-	healthScore := healthEngine.Calculate(scannedFiles, detectedCycles)
-
-	// 5. Build the JSON Data Contract
-	analysisReport := model.AnalysisReport{
-		SchemaVersion: model.CurrentSchemaVersion,
-		Tool:          model.ToolMetadata{Name: model.ToolName, Version: model.ToolVersion},
-		Metadata: model.RepoMetadata{
-			Name:            target,
-			Root:            repo.Path,
-			FileCount:       len(scannedFiles),
-			SourceFileCount: len(scannedFiles),
-		},
-		Files:  scannedFiles,
-		Graph:  model.DependencyGraph{Edges: edges},
-		Issues: issues,
-		Health: healthScore,
+	srcMeta := model.SourceMetadata{
+		Type:       srcType,
+		Path:       repo.Path,
+		Branch:     branch,
+		AnalyzedAt: time.Now().UTC(),
 	}
+	if srcType == "github" {
+		srcMeta.Repository = target
+	}
+	analysisReport := analyzer.BuildReport(target, repo.Path, output, srcMeta)
 
 	// 6. Generate Output
 	fmt.Printf("Analysis complete. Preparing output in %s format...\n", format)
-
 	outputDir := filepath.Join(".", ".codescope", "report")
 	singleFile := format == "html-single"
 
@@ -282,13 +201,61 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 		os.Exit(1)
 	}
 
-	fmt.Printf("Report successfully generated at: %s/index.html and .codebase/index.html\n", outputDir)
+	// 7. Print summary diagnostics
+	printSummary(output, outputDir)
 
 	if ciMode {
-		if healthScore.Overall < 80 {
-			fmt.Printf("CI Quality Gate Failed: Health score %d is below threshold.\n", healthScore.Overall)
+		minHealth := 80
+		if cfg != nil && cfg.QualityGate.MinimumHealth > 0 {
+			minHealth = cfg.QualityGate.MinimumHealth
+		}
+		if analysisReport.Health.Overall < minHealth {
+			fmt.Printf("CI Quality Gate Failed: Health score %d is below threshold (%d).\n", analysisReport.Health.Overall, minHealth)
 			os.Exit(2)
 		}
 		fmt.Println("CI Quality Gate Passed.")
 	}
+}
+
+func printSummary(output *analyzer.AnalysisOutput, outputDir string) {
+	fmt.Printf("\n--- Analysis Summary ---\n")
+	fmt.Printf("Files discovered : %d\n", output.Discovered)
+	fmt.Printf("Files analyzed   : %d\n", output.Analyzed)
+	fmt.Printf("Files skipped    : %d\n", len(output.Skipped))
+	fmt.Printf("Parse failures   : %d\n", len(output.Diagnostics))
+	fmt.Printf("Duration         : %s\n", output.Duration.Round(time.Millisecond))
+	if output.Partial {
+		fmt.Printf("Status           : partial (some files failed or run was interrupted)\n")
+	} else {
+		fmt.Printf("Status           : complete\n")
+	}
+
+	if len(output.LanguagesDetected) > 0 {
+		langs := make([]string, 0, len(output.LanguagesDetected))
+		for lang := range output.LanguagesDetected {
+			langs = append(langs, lang)
+		}
+		sort.Strings(langs)
+		var parts []string
+		for _, lang := range langs {
+			parts = append(parts, fmt.Sprintf("%s (%d)", lang, output.LanguagesDetected[lang]))
+		}
+		fmt.Printf("Languages        : %s\n", strings.Join(parts, ", "))
+	}
+
+	if len(output.Diagnostics) > 0 {
+		fmt.Printf("Diagnostics:\n")
+		limit := len(output.Diagnostics)
+		if limit > 10 {
+			limit = 10
+		}
+		for _, d := range output.Diagnostics[:limit] {
+			fmt.Printf("  - [%s] %s: %s\n", d.Stage, d.Path, d.Message)
+		}
+		if len(output.Diagnostics) > limit {
+			fmt.Printf("  ... and %d more\n", len(output.Diagnostics)-limit)
+		}
+	}
+
+	fmt.Printf("Report location  : %s/index.html and .codebase/index.html\n", outputDir)
 }

@@ -1,10 +1,12 @@
-// The Orchestrator processes the queue using bounded concurrency, validates file limits, applies detection, delegates to the appropriate adapter and enforces timeouts
-
+// Package analyzer orchestrates concurrent multi-language parsing with bounded workers,
+// per-file timeouts, resource limits, and structured diagnostics.
 package analyzer
 
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"sort"
 	"sync"
 	"time"
 
@@ -12,89 +14,325 @@ import (
 	"github.com/swastik2828/CodeScope/internal/language"
 )
 
-type Orchestrator struct {
-	registry *language.Registry
-	detector  *language.Detector
-	workers int
-	timeout time.Duration
+const (
+	defaultFileTimeout = 30 * time.Second
+	maxAllowedWorkers  = 64
+	defaultMaxFileSize = 10 * 1024 * 1024 // 10 MiB
+)
+
+// FileDiagnostic captures a file-level error encountered during analysis.
+type FileDiagnostic struct {
+	Path     string `json:"path"`
+	Language string `json:"language,omitempty"`
+	Stage    string `json:"stage"`
+	Message  string `json:"message"`
+	Err      error  `json:"-"`
 }
 
+// SkippedFile records a file that was not analyzed and why.
+type SkippedFile struct {
+	Path     string `json:"path"`
+	Language string `json:"language,omitempty"`
+	Reason   string `json:"reason"`
+}
+
+// AnalysisOutput contains extracted IR alongside full run diagnostics.
+type AnalysisOutput struct {
+	Files             []*ir.File       `json:"files"`
+	Diagnostics       []FileDiagnostic `json:"diagnostics,omitempty"`
+	Skipped           []SkippedFile    `json:"skipped,omitempty"`
+	LanguagesDetected map[string]int   `json:"languagesDetected,omitempty"`
+	Discovered        int              `json:"discovered"`
+	Analyzed          int              `json:"analyzed"`
+	Partial           bool             `json:"partial"`
+	Duration          time.Duration    `json:"duration"`
+}
+
+type fileOutcome struct {
+	file       *ir.File
+	detected   string
+	diagnostic *FileDiagnostic
+	skipped    *SkippedFile
+}
+
+type Orchestrator struct {
+	registry    *language.Registry
+	detector    *language.Detector
+	workers     int
+	timeout     time.Duration
+	maxFileSize int64
+}
 
 func NewOrchestrator(registry *language.Registry, workers int, fileTimeout time.Duration) *Orchestrator {
+	if workers <= 0 {
+		workers = runtime.NumCPU()
+		if workers < 1 {
+			workers = 1
+		}
+	}
+	if workers > maxAllowedWorkers {
+		workers = maxAllowedWorkers
+	}
+	if fileTimeout <= 0 {
+		fileTimeout = defaultFileTimeout
+	}
 	return &Orchestrator{
-		registry: registry,
-		detector: language.NewDetector(registry),
-		workers: workers,
-		timeout: fileTimeout,
+		registry:    registry,
+		detector:    language.NewDetector(registry),
+		workers:     workers,
+		timeout:     fileTimeout,
+		maxFileSize: defaultMaxFileSize,
 	}
 }
 
+// SetMaxFileSize configures the maximum allowed file size in bytes (<= 0 disables the limit).
+func (o *Orchestrator) SetMaxFileSize(bytes int64) {
+	o.maxFileSize = bytes
+}
+
+// Analyze preserves backward compatibility by returning extracted IR files.
+// Partial errors are returned only if the parent context is cancelled.
 func (o *Orchestrator) Analyze(ctx context.Context, filePaths []string, fileProvider func(string) ([]byte, error)) ([]*ir.File, error) {
-	pathsCh := make(chan string, len(filePaths))
-	resultsCh := make(chan *ir.File, len(filePaths))
+	out, err := o.AnalyzeWithReport(ctx, filePaths, fileProvider)
+	if out == nil {
+		return nil, err
+	}
+	return out.Files, err
+}
+
+// AnalyzeWithReport executes the multi-language pipeline and returns extracted IR plus diagnostics.
+func (o *Orchestrator) AnalyzeWithReport(ctx context.Context, filePaths []string, fileProvider func(string) ([]byte, error)) (*AnalysisOutput, error) {
+	start := time.Now()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	output := &AnalysisOutput{
+		LanguagesDetected: make(map[string]int),
+		Discovered:        len(filePaths),
+	}
+
+	if o.registry == nil || fileProvider == nil {
+		output.Partial = true
+		output.Duration = time.Since(start)
+		return output, fmt.Errorf("orchestrator requires non-nil registry and fileProvider")
+	}
+
+	if len(filePaths) == 0 {
+		output.Duration = time.Since(start)
+		return output, ctx.Err()
+	}
+
+	workerCount := o.workers
+	if workerCount <= 0 {
+		workerCount = 1
+	}
+	if workerCount > len(filePaths) {
+		workerCount = len(filePaths)
+	}
+
+	pathsCh := make(chan string)
+	resultsCh := make(chan fileOutcome, workerCount)
 	var wg sync.WaitGroup
 
-	for i := 0; i < o.workers; i++ {
+	for i := 0; i < workerCount; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for path := range pathsCh {
-				res, err := o.analyzeFile(ctx, path, fileProvider)
-				if err == nil && res != nil {
-					resultsCh <- res
+				if err := ctx.Err(); err != nil {
+					return
+				}
+				outcome := o.analyzeFile(ctx, path, fileProvider)
+				select {
+				case resultsCh <- outcome:
+				case <-ctx.Done():
+					return
 				}
 			}
 		}()
 	}
 
-	for _, path := range filePaths {
-		pathsCh <- path
-	}
-	close(pathsCh)
+	go func() {
+		defer close(pathsCh)
+		for _, path := range filePaths {
+			select {
+			case pathsCh <- path:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 
-	go func ()  {
+	go func() {
 		wg.Wait()
 		close(resultsCh)
 	}()
 
-	var irFiles []*ir.File
-	for res := range resultsCh {
-		irFiles = append(irFiles, res)
+	for outcome := range resultsCh {
+		if outcome.detected != "" && outcome.detected != language.LanguageUnknown {
+			output.LanguagesDetected[outcome.detected]++
+		}
+		if outcome.file != nil {
+			output.Files = append(output.Files, outcome.file)
+		}
+		if outcome.diagnostic != nil {
+			output.Diagnostics = append(output.Diagnostics, *outcome.diagnostic)
+			output.Partial = true
+		}
+		if outcome.skipped != nil {
+			output.Skipped = append(output.Skipped, *outcome.skipped)
+		}
 	}
 
-	return irFiles, nil
+	// Deterministic ordering across runs.
+	sort.Slice(output.Files, func(i, j int) bool {
+		return output.Files[i].Path < output.Files[j].Path
+	})
+	sort.Slice(output.Diagnostics, func(i, j int) bool {
+		return output.Diagnostics[i].Path < output.Diagnostics[j].Path
+	})
+	sort.Slice(output.Skipped, func(i, j int) bool {
+		return output.Skipped[i].Path < output.Skipped[j].Path
+	})
 
+	output.Analyzed = len(output.Files)
+	output.Duration = time.Since(start)
+
+	if err := ctx.Err(); err != nil {
+		output.Partial = true
+		return output, err
+	}
+
+	return output, nil
 }
 
-func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider func(string) ([]byte, error)) (*ir.File, error) {
+func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider func(string) ([]byte, error)) fileOutcome {
 	fileCtx, cancel := context.WithTimeout(ctx, o.timeout)
 	defer cancel()
 
+	if err := fileCtx.Err(); err != nil {
+		return fileOutcome{
+			diagnostic: &FileDiagnostic{
+				Path:    path,
+				Stage:   "timeout",
+				Message: err.Error(),
+				Err:     err,
+			},
+		}
+	}
+
 	source, err := provider(path)
 	if err != nil {
-		return nil, fmt.Errorf("read error: %w", err)
+		return fileOutcome{
+			diagnostic: &FileDiagnostic{
+				Path:    path,
+				Stage:   "read",
+				Message: fmt.Sprintf("read error: %v", err),
+				Err:     err,
+			},
+		}
+	}
+
+	if o.maxFileSize > 0 && int64(len(source)) > o.maxFileSize {
+		return fileOutcome{
+			skipped: &SkippedFile{
+				Path:   path,
+				Reason: fmt.Sprintf("file size %d exceeds limit %d", len(source), o.maxFileSize),
+			},
+		}
 	}
 
 	detection := o.detector.Detect(path, source)
-	if detection.LanguageID == "unknown" {
-		return nil, nil
+	if detection.LanguageID == language.LanguageUnknown {
+		return fileOutcome{
+			detected: detection.LanguageID,
+			skipped: &SkippedFile{
+				Path:     path,
+				Language: detection.LanguageID,
+				Reason:   "unknown language",
+			},
+		}
 	}
 
 	langAnalyzer, ok := o.registry.Get(detection.LanguageID)
 	if !ok {
-		return nil, fmt.Errorf("no analyzer registered for %s", detection.LanguageID)
+		return fileOutcome{
+			detected: detection.LanguageID,
+			skipped: &SkippedFile{
+				Path:     path,
+				Language: detection.LanguageID,
+				Reason:   fmt.Sprintf("recognized language %q has no registered analyzer", detection.LanguageID),
+			},
+		}
 	}
 
 	parsed, err := langAnalyzer.Parse(fileCtx, source)
 	if err != nil {
-		return nil, fmt.Errorf("parse errorL %w", err)
+		stage := "parse"
+		if fileCtx.Err() != nil {
+			stage = "timeout"
+		}
+		return fileOutcome{
+			detected: detection.LanguageID,
+			diagnostic: &FileDiagnostic{
+				Path:     path,
+				Language: detection.LanguageID,
+				Stage:    stage,
+				Message:  fmt.Sprintf("parse error: %v", err),
+				Err:      err,
+			},
+		}
 	}
+	if parsed == nil {
+		return fileOutcome{
+			detected: detection.LanguageID,
+			diagnostic: &FileDiagnostic{
+				Path:     path,
+				Language: detection.LanguageID,
+				Stage:    "parse",
+				Message:  "adapter returned nil parsed unit",
+			},
+		}
+	}
+	parsed.Path = path
 
 	irFile, err := langAnalyzer.Extract(fileCtx, parsed)
 	if err != nil {
-		return nil, fmt.Errorf("extraction error: %w", err)
+		stage := "extract"
+		if fileCtx.Err() != nil {
+			stage = "timeout"
+		}
+		return fileOutcome{
+			detected: detection.LanguageID,
+			diagnostic: &FileDiagnostic{
+				Path:     path,
+				Language: detection.LanguageID,
+				Stage:    stage,
+				Message:  fmt.Sprintf("extraction error: %v", err),
+				Err:      err,
+			},
+		}
+	}
+	if irFile == nil {
+		return fileOutcome{
+			detected: detection.LanguageID,
+			diagnostic: &FileDiagnostic{
+				Path:     path,
+				Language: detection.LanguageID,
+				Stage:    "extract",
+				Message:  "adapter returned nil IR file",
+			},
+		}
 	}
 
 	irFile.Path = path
-	return irFile, nil
+	if irFile.Language == "" {
+		irFile.Language = detection.LanguageID
+	}
+
+	return fileOutcome{
+		detected: detection.LanguageID,
+		file:     irFile,
+	}
 }

@@ -10,6 +10,11 @@ var defaultIgnores = []string{
 	".git", "node_modules", "vendor", "dist", "build", "coverage", ".next", "target", "bin", "obj", "__pycache__",
 }
 
+// IsIgnored reports whether path matches default or custom ignore patterns.
+func IsIgnored(path string, customIgnores []string) bool {
+	return isIgnored(path, customIgnores)
+}
+
 func isIgnored(path string, customIgnores []string) bool {
 	cleanPath := filepath.ToSlash(path)
 	for _, ignore := range defaultIgnores {

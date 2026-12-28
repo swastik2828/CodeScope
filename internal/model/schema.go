@@ -10,15 +10,25 @@ const (
 )
 
 type AnalysisReport struct {
-	SchemaVersion string          `json:"schemaVersion"`
-	Tool          ToolMetadata    `json:"tool"`
-	Metadata      RepoMetadata    `json:"metadata"`
-	Source        SourceMetadata  `json:"source"`
-	Languages     map[string]Lang `json:"languages"`
-	Files         []FileNode      `json:"files"`
-	Graph         DependencyGraph `json:"graph"`
-	Issues        []Issue         `json:"issues"`
-	Health        HealthScore     `json:"health"`
+	SchemaVersion string           `json:"schemaVersion"`
+	Tool          ToolMetadata     `json:"tool"`
+	Metadata      RepoMetadata     `json:"metadata"`
+	Source        SourceMetadata   `json:"source"`
+	Languages     map[string]Lang  `json:"languages"`
+	Files         []FileNode       `json:"files"`
+	Graph         DependencyGraph  `json:"graph"`
+	Issues        []Issue          `json:"issues"`
+	Health        HealthScore      `json:"health"`
+	Partial       bool             `json:"partial,omitempty"`
+	Diagnostics   []FileDiagnostic `json:"diagnostics,omitempty"`
+	SkippedFiles  int              `json:"skippedFiles,omitempty"`
+}
+
+type FileDiagnostic struct {
+	Path     string `json:"path"`
+	Language string `json:"language,omitempty"`
+	Stage    string `json:"stage"`
+	Message  string `json:"message"`
 }
 
 type ToolMetadata struct {

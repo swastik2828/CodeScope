@@ -217,31 +217,79 @@ CodeScope follows a static-analysis approach.
 
 It **does not execute the application being analyzed**.
 
-At a high level, the process is:
+### Multi-Language Architecture
 
 ```text
-Source Repository
-       ↓
-Repository Discovery
-       ↓
-Source Analysis
-       ↓
-Architecture Mapping
-       ↓
-Dependency Extraction
-       ↓
-Graph Construction
-       ↓
-Cycle Detection
-       ↓
-Complexity Analysis
-       ↓
-Health Evaluation
-       ↓
-HTML Report
+Repository
+    │
+    ▼
+File Scanner & Ignore Filter (internal/scanner)
+    │
+    ▼
+Language Detector (filename → extension → shebang)
+    │
+    ▼
+Language Registry (internal/language)
+    │
+    ▼
+Language-Specific Adapters
+  ├── Go         (internal/language/golang     → native go/ast via internal/parser)
+  ├── JavaScript (internal/language/javascript → pure-Go AST parser via internal/language/jsts)
+  ├── TypeScript (internal/language/typescript → pure-Go AST parser via internal/language/jsts)
+  └── Python     (internal/language/python     → pure-Go indentation-aware parser)
+    │
+    ▼
+Common Intermediate Representation (internal/ir)
+    │
+    ▼
+Analysis Orchestrator (internal/analyzer — bounded worker pool, timeouts, diagnostics)
+    │
+    ▼
+Dependency Graph, Cycle Detection, Complexity & Health Metrics
+    │
+    ▼
+JSON / Interactive HTML Reports (internal/report)
 ```
 
-This allows CodeScope to inspect the structure of a project while keeping the analyzed application itself untouched.
+### Supported Languages
+
+| Language | Extensions | Parser | Extracted Constructs |
+|---|---|---|---|
+| Go | `.go` | Native Go stdlib (`go/parser`, `go/ast`, `go/token`) | Package, functions, methods, structs, interfaces, type aliases, constants, variables, imports, exports, complexity, locations, line metrics |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | Pure-Go AST parser (zero CGO) | Functions, arrow functions, classes, methods, constants, variables, ESM/CommonJS imports & exports, complexity, locations, line metrics |
+| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | Pure-Go TypeScript AST parser (zero CGO) | All JS constructs plus interfaces, type aliases, enums, namespaces, visibility modifiers (`public`/`private`/`protected`) |
+| Python | `.py`, `.pyw` | Pure-Go indentation-aware parser (zero CGO) | Functions, `async def`, classes, methods, module/class variables & constants, imports (`import`, `from ... import ...`), `__all__` exports, visibility conventions, complexity, locations, line metrics |
+
+### Language Adapter Interface & IR
+
+Every language adapter implements `language.Analyzer` (`internal/language/language.go`):
+
+- `Definitions() LanguageDefinition` — language ID, display name, extensions, filenames, parser type, and capability flags.
+- `Parse(ctx context.Context, source []byte) (*ParsedUnit, error)` — parses source code safely with context cancellation.
+- `Extract(ctx context.Context, parsed *ParsedUnit) (*ir.File, error)` — converts the parsed representation into the normalized IR (`internal/ir/models.go`).
+
+To add another language:
+
+1. Create a package under `internal/language/<lang>/` implementing `language.Analyzer`.
+2. Reuse `ir.File`, `ir.Symbol`, `ir.Import`, `ir.Export`, `ir.Dependency`, `ir.Location`, and `ir.CountLines`.
+3. Register the adapter in `analyzer.NewDefaultRegistry()` (`internal/analyzer/pipeline.go`).
+4. Add unit and integration tests covering valid code, malformed input, empty files, and context cancellation.
+
+### Current Limitations
+
+- JavaScript, TypeScript, and Python adapters use pure-Go structural parsers (zero external dependencies, zero CGO) rather than full compiler grammars; obscure syntax edge cases may not be modeled completely.
+- Semantic type checking, full cross-file symbol resolution, and runtime execution analysis are out of scope.
+- `internal/language/treesitter` is reserved as an optional placeholder for future CGO-based Tree-sitter bindings and is not active.
+
+### Testing
+
+Run the full test suite (including race detection) and static checks:
+
+```bash
+go test -race ./...
+go vet ./...
+go build ./...
+```
 
 ---
 

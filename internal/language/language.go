@@ -1,4 +1,4 @@
-// this files defines the capabilities model and the standard contract that all parsers (adapters) must fulfill
+// Package language defines the capabilities model and standard contract that all language adapters must fulfill.
 package language
 
 import (
@@ -8,38 +8,43 @@ import (
 )
 
 type Capabilities struct {
-	SyntaxTree bool `json:"syntaxTree"`
-	Functions bool `json:"functions"`
-	Methods bool `json:"methods"`
-	Classes bool `json:"classes"`
-	Interface bool `json:"interface"`
-	Imports bool `json:"imports"`
-	Exports bool `json:"exports"`
-	Variables bool `json:"variables"`
-	Complexity bool `json:"complexity"`
-	Dependencies bool `json:"dependencies"`
-	CallGraph bool `json:"callGraph"`
+	SyntaxTree      bool `json:"syntaxTree"`
+	Functions       bool `json:"functions"`
+	Methods         bool `json:"methods"`
+	Classes         bool `json:"classes"`
+	Structs         bool `json:"structs"`
+	Interface       bool `json:"interface"`
+	Enums           bool `json:"enums"`
+	TypeAliases     bool `json:"typeAliases"`
+	Constants       bool `json:"constants"`
+	Imports         bool `json:"imports"`
+	Exports         bool `json:"exports"`
+	Variables       bool `json:"variables"`
+	Complexity      bool `json:"complexity"`
+	Dependencies    bool `json:"dependencies"`
+	CallGraph       bool `json:"callGraph"`
 	TypeInformation bool `json:"typeInformation"`
 }
 
 type ParserType string
 
 const (
-	ParserTypeNative ParserType = "native"
+	ParserTypeNative   ParserType = "native"
 	ParserTypeExternal ParserType = "external"
 )
 
 type LanguageDefinition struct {
-	ID string `json:"id"`
-	Name string `json:"name"`
-	Extensions []string `json:"extensions"`
-	Filenames []string `json:"filenames"`
-	Parser ParserType `json:"parser"`
+	ID           string       `json:"id"`
+	Name         string       `json:"name"`
+	Extensions   []string     `json:"extensions"`
+	Filenames    []string     `json:"filenames"`
+	Parser       ParserType   `json:"parser"`
 	Capabilities Capabilities `json:"capabilities"`
 }
 
 type ParsedUnit struct {
-	AST interface{}
+	Path string
+	AST  interface{}
 	Data []byte
 }
 

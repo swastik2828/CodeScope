@@ -1,4 +1,6 @@
-// this file provides a thread safe resource bounded wrapper around the native tree sitter bindings. It manages parser lifecycles and enforces per-file execution timeouts to prevent AST bomb attacks or resource exhaustion
+// Package treesitter is reserved for optional future Tree-sitter bindings.
+// The initial Go, JavaScript, TypeScript, and Python adapters use pure-Go parsers
+// with zero CGO and zero external runtime dependencies.
 
 package treesitter
 
