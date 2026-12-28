@@ -53,3 +53,10 @@ type Analyzer interface {
 	Parse(ctx context.Context, source []byte) (*ParsedUnit, error)
 	Extract(ctx context.Context, parsed *ParsedUnit) (*ir.File, error)
 }
+
+// PathAwareAnalyzer is optionally implemented by analyzers whose parsing depends
+// on the source file path or extension (such as .tsx and .jsx).
+type PathAwareAnalyzer interface {
+	Analyzer
+	ParseFile(ctx context.Context, path string, source []byte) (*ParsedUnit, error)
+}

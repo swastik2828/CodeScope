@@ -30,15 +30,19 @@ func NewGitHubResolverWithBranch(token, branch string) *GitHubResolver {
 // ParseTarget extracts owner, repo name, and optional branch from a repository specification string.
 func ParseTarget(target string) (owner, repo, branch string, err error) {
 	clean := strings.TrimSpace(target)
+	if idx := strings.IndexAny(clean, "?#"); idx >= 0 {
+		clean = clean[:idx]
+	}
 	clean = strings.TrimPrefix(clean, "https://")
 	clean = strings.TrimPrefix(clean, "http://")
 	clean = strings.TrimPrefix(clean, "git@github.com:")
+	clean = strings.TrimPrefix(clean, "www.github.com/")
 	clean = strings.TrimPrefix(clean, "github.com/")
 	clean = strings.TrimSuffix(clean, ".git")
 	clean = strings.TrimSuffix(clean, "/")
 
 	parts := strings.Split(clean, "/")
-	if len(parts) < 2 {
+	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
 		return "", "", "", fmt.Errorf("invalid github repository format %q, expected 'owner/repo' or 'github.com/owner/repo'", target)
 	}
 
@@ -62,9 +66,6 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	if branch == "" {
 		branch = parsedBranch
 	}
-	if branch == "" {
-		branch = "main"
-	}
 
 	tempDir, err := os.MkdirTemp("", "codescope-github-*")
 	if err != nil {
@@ -87,17 +88,21 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 		cmd := exec.CommandContext(ctx, "git", args...)
 		if err := cmd.Run(); err == nil {
 			cloneSuccess = true
-		} else if branch != "main" && branch != "master" {
-			// Try cloning default branch if requested branch was not found
+		} else if branch != "" {
+			// Fall back to cloning the repository's default branch if the requested branch was not found.
 			_ = os.RemoveAll(targetCloneDir)
 			cmdFallback := exec.CommandContext(ctx, "git", "clone", "--depth", "1", repoURL, targetCloneDir)
 			if cmdFallback.Run() == nil {
 				cloneSuccess = true
+				branch = ""
 			}
 		}
 	}
 
 	if cloneSuccess {
+		if branch == "" {
+			branch = "default"
+		}
 		return &ResolvedRepository{
 			Path: targetCloneDir,
 			Metadata: map[string]string{
@@ -112,7 +117,10 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	}
 
 	// Strategy 2: Download Zip archive over HTTP
-	branchesToTry := []string{branch}
+	var branchesToTry []string
+	if branch != "" {
+		branchesToTry = append(branchesToTry, branch)
+	}
 	if branch != "main" {
 		branchesToTry = append(branchesToTry, "main")
 	}

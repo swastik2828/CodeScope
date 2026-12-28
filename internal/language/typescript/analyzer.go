@@ -43,11 +43,16 @@ func (t *TSAnalyzer) Definitions() language.LanguageDefinition {
 }
 
 func (t *TSAnalyzer) Parse(ctx context.Context, source []byte) (*language.ParsedUnit, error) {
-	res, err := jsts.Parse(ctx, "", source, true)
+	return t.ParseFile(ctx, "", source)
+}
+
+func (t *TSAnalyzer) ParseFile(ctx context.Context, path string, source []byte) (*language.ParsedUnit, error) {
+	res, err := jsts.Parse(ctx, path, source, true)
 	if err != nil {
 		return nil, err
 	}
 	return &language.ParsedUnit{
+		Path: path,
 		AST:  res,
 		Data: source,
 	}, nil

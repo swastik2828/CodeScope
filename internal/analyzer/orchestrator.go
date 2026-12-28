@@ -267,7 +267,12 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 		}
 	}
 
-	parsed, err := langAnalyzer.Parse(fileCtx, source)
+	var parsed *language.ParsedUnit
+	if pa, ok := langAnalyzer.(language.PathAwareAnalyzer); ok {
+		parsed, err = pa.ParseFile(fileCtx, path, source)
+	} else {
+		parsed, err = langAnalyzer.Parse(fileCtx, source)
+	}
 	if err != nil {
 		stage := "parse"
 		if fileCtx.Err() != nil {

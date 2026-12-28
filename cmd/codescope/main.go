@@ -21,11 +21,6 @@ import (
 )
 
 func main() {
-	analyzeCmd := flag.NewFlagSet("analyze", flag.ExitOnError)
-	branchPtr := analyzeCmd.String("branch", "main", "Branch to analyze (GitHub only)")
-	ciPtr := analyzeCmd.Bool("ci", false, "Enable CI mode with strict exit codes")
-	formatPtr := analyzeCmd.String("format", "html", "Output format (json, html)")
-
 	if len(os.Args) < 2 {
 		fmt.Println("Expected 'analyze' or 'report' subcommands")
 		os.Exit(1)
@@ -33,14 +28,20 @@ func main() {
 
 	switch os.Args[1] {
 	case "analyze":
-		analyzeCmd.Parse(os.Args[2:])
-		target := analyzeCmd.Arg(0)
-
-		if target == "" {
-			target = "." // Default to current directory
+		target, branch, ciMode, format, outDir, err := parseAnalyzeArgs(os.Args[2:])
+		if err != nil {
+			fmt.Printf("Error: %v\n", err)
+			fmt.Println("Usage: codescope analyze [flags] [path | github-repo]")
+			fmt.Println("  Examples:")
+			fmt.Println("    codescope analyze .")
+			fmt.Println("    codescope analyze . --out ~/Downloads/codescope-report")
+			fmt.Println("    codescope analyze https://github.com/owner/repo")
+			fmt.Println("    codescope analyze github.com/owner/repo")
+			fmt.Println("    codescope analyze owner/repo")
+			os.Exit(1)
 		}
 
-		runAnalysis(target, *branchPtr, *ciPtr, *formatPtr)
+		runAnalysis(target, branch, ciMode, format, outDir)
 	case "report":
 		// Handle report viewing logic
 		fmt.Println("Opening latest report...")
@@ -50,29 +51,105 @@ func main() {
 	}
 }
 
-func runAnalysis(target, branch string, ciMode bool, format string) {
+// parseAnalyzeArgs supports flags before or after the positional target and rejects ambiguous extra targets.
+func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format, outDir string, err error) {
+	analyzeCmd := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	branchPtr := analyzeCmd.String("branch", "", "Branch to analyze (GitHub only; defaults to repo default branch or URL branch)")
+	ciPtr := analyzeCmd.Bool("ci", false, "Enable CI mode with strict exit codes")
+	formatPtr := analyzeCmd.String("format", "html", "Output format (json, html, html-single)")
+	outPtr := analyzeCmd.String("out", "", "Local output directory for analysis.json and HTML report")
+	analyzeCmd.StringVar(outPtr, "o", "", "Alias for --out")
+
+	// Reorder so flags placed after the positional target are still parsed.
+	var flagArgs, posArgs []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			posArgs = append(posArgs, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" {
+			flagArgs = append(flagArgs, arg)
+			name := strings.TrimLeft(arg, "-")
+			if !strings.Contains(name, "=") && name != "ci" && i+1 < len(args) {
+				i++
+				flagArgs = append(flagArgs, args[i])
+			}
+		} else {
+			posArgs = append(posArgs, arg)
+		}
+	}
+
+	if err := analyzeCmd.Parse(flagArgs); err != nil {
+		return "", "", false, "", "", err
+	}
+
+	if len(posArgs) > 1 {
+		return "", "", false, "", "", fmt.Errorf("expected at most one target, got %d (%s). Pass '.' for the current folder OR a GitHub repo, not both", len(posArgs), strings.Join(posArgs, ", "))
+	}
+
+	target = "."
+	if len(posArgs) == 1 && strings.TrimSpace(posArgs[0]) != "" {
+		target = strings.TrimSpace(posArgs[0])
+	}
+
+	return target, *branchPtr, *ciPtr, *formatPtr, expandHomeDir(*outPtr), nil
+}
+
+func expandHomeDir(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			if path == "~" {
+				return home
+			}
+			return filepath.Join(home, path[2:])
+		}
+	}
+	return path
+}
+
+func isGitHubRepoTarget(target string) bool {
+	if target == "" || target == "." || target == ".." || strings.HasPrefix(target, "./") || strings.HasPrefix(target, "../") || strings.HasPrefix(target, "/") {
+		return false
+	}
+
+	looksRemote := strings.Contains(target, "github.com") ||
+		strings.HasPrefix(target, "git@github.com:") ||
+		strings.HasPrefix(target, "https://") ||
+		strings.HasPrefix(target, "http://") ||
+		strings.Count(target, "/") == 1
+
+	if !looksRemote {
+		return false
+	}
+
+	if info, err := os.Stat(target); err == nil && info.IsDir() {
+		return false
+	}
+	return true
+}
+
+func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var resolver source.Resolver
 
-	isGitHubTarget := strings.Contains(target, "github.com") ||
-		strings.HasPrefix(target, "git@github.com:") ||
-		strings.HasPrefix(target, "https://") ||
-		strings.HasPrefix(target, "http://") ||
-		(strings.Count(target, "/") == 1 && !strings.HasPrefix(target, ".") && !strings.HasPrefix(target, "/"))
-
-	if isGitHubTarget {
-		if info, err := os.Stat(target); err == nil && info.IsDir() {
-			isGitHubTarget = false
-		}
-	}
+	isGitHubTarget := isGitHubRepoTarget(target)
 
 	srcType := "local"
 	if isGitHubTarget {
 		srcType = "github"
 		resolver = source.NewGitHubResolverWithBranch("", branch)
-		fmt.Printf("Resolving remote repository: %s (branch: %s)...\n", target, branch)
+		if branch != "" {
+			fmt.Printf("Resolving remote repository: %s (branch: %s)...\n", target, branch)
+		} else {
+			fmt.Printf("Resolving remote repository: %s...\n", target)
+		}
 	} else {
 		resolver = source.NewLocalResolver()
 		fmt.Printf("Resolving local repository: %s...\n", target)
@@ -180,10 +257,14 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 
 	// 5. Build backward-compatible AnalysisReport
 	fmt.Println("Calculating metrics and health score...")
+	resolvedBranch := branch
+	if b, ok := repo.Metadata["branch"]; ok && b != "" {
+		resolvedBranch = b
+	}
 	srcMeta := model.SourceMetadata{
 		Type:       srcType,
 		Path:       repo.Path,
-		Branch:     branch,
+		Branch:     resolvedBranch,
 		AnalyzedAt: time.Now().UTC(),
 	}
 	if srcType == "github" {
@@ -193,16 +274,20 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 
 	// 6. Generate Output
 	fmt.Printf("Analysis complete. Preparing output in %s format...\n", format)
-	outputDir := filepath.Join(".", ".codescope", "report")
-	singleFile := format == "html-single"
+	customOut := outDir != ""
+	outputDir := outDir
+	if !customOut {
+		outputDir = filepath.Join(".", ".codescope", "report")
+	}
+	singleFile := format == "html-single" || customOut
 
-	if err := report.GenerateViewer(analysisReport, outputDir, singleFile); err != nil {
+	if err := report.GenerateReportFiles(analysisReport, outputDir, singleFile, !customOut); err != nil {
 		fmt.Printf("Error generating report: %v\n", err)
 		os.Exit(1)
 	}
 
 	// 7. Print summary diagnostics
-	printSummary(output, outputDir)
+	printSummary(output, outputDir, !customOut)
 
 	if ciMode {
 		minHealth := 80
@@ -217,7 +302,7 @@ func runAnalysis(target, branch string, ciMode bool, format string) {
 	}
 }
 
-func printSummary(output *analyzer.AnalysisOutput, outputDir string) {
+func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bool) {
 	fmt.Printf("\n--- Analysis Summary ---\n")
 	fmt.Printf("Files discovered : %d\n", output.Discovered)
 	fmt.Printf("Files analyzed   : %d\n", output.Analyzed)
@@ -257,5 +342,15 @@ func printSummary(output *analyzer.AnalysisOutput, outputDir string) {
 		}
 	}
 
-	fmt.Printf("Report location  : %s/index.html and .codebase/index.html\n", outputDir)
+	absOutDir, err := filepath.Abs(outputDir)
+	if err != nil {
+		absOutDir = outputDir
+	}
+	fmt.Printf("HTML report      : %s\n", filepath.Join(absOutDir, "index.html"))
+	fmt.Printf("JSON report      : %s\n", filepath.Join(absOutDir, "analysis.json"))
+	if mirrored {
+		if absCodebase, err := filepath.Abs(filepath.Join(".", ".codebase", "index.html")); err == nil {
+			fmt.Printf("Mirror report    : %s\n", absCodebase)
+		}
+	}
 }

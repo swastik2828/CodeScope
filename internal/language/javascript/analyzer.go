@@ -42,11 +42,16 @@ func (j *JSAnalyzer) Definitions() language.LanguageDefinition {
 }
 
 func (j *JSAnalyzer) Parse(ctx context.Context, source []byte) (*language.ParsedUnit, error) {
-	res, err := jsts.Parse(ctx, "", source, false)
+	return j.ParseFile(ctx, "", source)
+}
+
+func (j *JSAnalyzer) ParseFile(ctx context.Context, path string, source []byte) (*language.ParsedUnit, error) {
+	res, err := jsts.Parse(ctx, path, source, false)
 	if err != nil {
 		return nil, err
 	}
 	return &language.ParsedUnit{
+		Path: path,
 		AST:  res,
 		Data: source,
 	}, nil

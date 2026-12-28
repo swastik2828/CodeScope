@@ -71,7 +71,10 @@ func Parse(ctx context.Context, path string, source []byte, isTS bool) (*ParseRe
 		return res, nil
 	}
 
-	tokens, err := tokenize(ctx, source)
+	lowerPath := strings.ToLower(path)
+	isJSX := strings.HasSuffix(lowerPath, ".tsx") || strings.HasSuffix(lowerPath, ".jsx")
+
+	tokens, err := tokenize(ctx, source, isJSX)
 	if err != nil {
 		return nil, fmt.Errorf("%s parse error: %w", langID, err)
 	}
@@ -131,13 +134,34 @@ func (r *ParseResult) ToIR(ctx context.Context) (*ir.File, error) {
 	return file, nil
 }
 
-func tokenize(ctx context.Context, src []byte) ([]token, error) {
+type lexFrameKind int
+
+const (
+	frameJSExpr lexFrameKind = iota // {...} inside JSX or template expression
+	frameJSXText                    // text body between <Tag> and </Tag>
+	frameJSXTag                     // attributes inside <Tag ...>
+)
+
+type lexFrame struct {
+	kind       lexFrameKind
+	braceDepth int
+}
+
+func tokenize(ctx context.Context, src []byte, isJSX bool) ([]token, error) {
 	s := string(src)
 	n := len(s)
 	i := 0
 	line := 1
 	col := 1
 	var tokens []token
+	var frames []lexFrame
+
+	topFrame := func() *lexFrame {
+		if len(frames) == 0 {
+			return nil
+		}
+		return &frames[len(frames)-1]
+	}
 
 	advance := func() rune {
 		r, size := utf8.DecodeRuneInString(s[i:])
@@ -159,26 +183,230 @@ func tokenize(ctx context.Context, src []byte) ([]token, error) {
 		return s[idx]
 	}
 
+	skipSpacesAt := func(idx int) int {
+		for idx < n && (s[idx] == ' ' || s[idx] == '\t' || s[idx] == '\n' || s[idx] == '\r' || s[idx] == '\f' || s[idx] == '\v') {
+			idx++
+		}
+		return idx
+	}
+
+	// looksLikeJSXOpen reports whether s[i:] (starting at '<') opens a JSX element or fragment.
+	looksLikeJSXOpen := func(inJSXText bool) bool {
+		if !isJSX || i >= n || s[i] != '<' {
+			return false
+		}
+		next := peekByte(1)
+		// Closing tag `</...>` is handled separately.
+		if next == '/' {
+			return false
+		}
+		// Fragment `<>`.
+		if next == '>' {
+			return true
+		}
+		if !inJSXText {
+			if len(tokens) > 0 {
+				prev := tokens[len(tokens)-1]
+				if prev.kind == tokPunct {
+					switch prev.value {
+					case "(", "[", "{", ",", ";", ":", "?", "=", "=>", "&&", "||", "??", "!", "+", "-", "*":
+					default:
+						return false
+					}
+				} else if prev.kind == tokIdent {
+					switch prev.value {
+					case "return", "yield", "await", "throw", "case", "default", "else", "do":
+					default:
+						return false
+					}
+				} else {
+					return false
+				}
+			}
+		}
+		r, _ := utf8.DecodeRuneInString(s[i+1:])
+		if !isIdentStart(r) || r == '#' {
+			return false
+		}
+		if inJSXText {
+			return true
+		}
+		// Avoid confusing TypeScript generic arrow params (`<T,>` or `<T extends Foo>`) with JSX.
+		j := i + 1
+		for j < n {
+			nr, sz := utf8.DecodeRuneInString(s[j:])
+			if !isIdentPart(nr) && nr != '.' && nr != '-' {
+				break
+			}
+			j += sz
+		}
+		j = skipSpacesAt(j)
+		if j < n && s[j] == ',' {
+			return false
+		}
+		if strings.HasPrefix(s[j:], "extends") {
+			after := j + len("extends")
+			if after >= n || !isIdentPart(rune(s[after])) {
+				return false
+			}
+		}
+		return true
+	}
+
 	canStartRegex := func() bool {
+		if peekByte(1) == '>' {
+			// Self-closing JSX tag `/>` is never a regex literal.
+			return false
+		}
 		if len(tokens) == 0 {
 			return true
 		}
 		prev := tokens[len(tokens)-1]
 		if prev.kind == tokPunct {
 			switch prev.value {
-			case ")", "]", "}":
-				return false
-			default:
+			case "(", "[", "{", ",", ";", ":", "?", "=", "==", "===", "!=", "!==", "=>", "&&", "||", "??", "??=", "!", "~", "+", "-", "*", "%", "&", "|", "^":
 				return true
+			default:
+				return false
 			}
 		}
 		if prev.kind == tokIdent {
 			switch prev.value {
-			case "return", "throw", "case", "in", "of", "typeof", "void", "delete", "new", "yield", "await":
+			case "return", "throw", "case", "in", "of", "typeof", "void", "delete", "new", "yield", "await", "else", "do":
 				return true
 			}
 		}
 		return false
+	}
+
+	// scanTemplate consumes a template literal starting at '`', properly skipping
+	// nested strings, comments, and backticks inside `${...}` expressions.
+	scanTemplate := func() error {
+		startLine, startCol := line, col
+		advance() // consume opening '`'
+		braceDepth := 0
+		closed := false
+		for i < n {
+			c := s[i]
+			if braceDepth == 0 {
+				if c == '\\' {
+					advance()
+					if i < n {
+						advance()
+					}
+					continue
+				}
+				if c == '$' && peekByte(1) == '{' {
+					advance()
+					advance()
+					braceDepth = 1
+					continue
+				}
+				if c == '`' {
+					advance()
+					closed = true
+					break
+				}
+				advance()
+				continue
+			}
+
+			// Inside `${...}` expression.
+			if c == '/' && peekByte(1) == '/' {
+				for i < n && s[i] != '\n' {
+					advance()
+				}
+				continue
+			}
+			if c == '/' && peekByte(1) == '*' {
+				advance()
+				advance()
+				for i < n {
+					if s[i] == '*' && peekByte(1) == '/' {
+						advance()
+						advance()
+						break
+					}
+					advance()
+				}
+				continue
+			}
+			if c == '\'' || c == '"' {
+				q := c
+				advance()
+				for i < n {
+					if s[i] == '\\' {
+						advance()
+						if i < n {
+							advance()
+						}
+						continue
+					}
+					if s[i] == q {
+						advance()
+						break
+					}
+					advance()
+				}
+				continue
+			}
+			if c == '`' {
+				// Nested template literal inside `${...}`.
+				advance()
+				nested := 0
+				for i < n {
+					if s[i] == '\\' {
+						advance()
+						if i < n {
+							advance()
+						}
+						continue
+					}
+					if s[i] == '$' && peekByte(1) == '{' {
+						advance()
+						advance()
+						nested++
+						continue
+					}
+					if nested > 0 {
+						if s[i] == '{' {
+							nested++
+						} else if s[i] == '}' {
+							nested--
+						}
+						advance()
+						continue
+					}
+					if s[i] == '`' {
+						advance()
+						break
+					}
+					advance()
+				}
+				continue
+			}
+			if c == '{' {
+				braceDepth++
+				if braceDepth > maxNestingDepth {
+					return fmt.Errorf("template nesting exceeds maximum depth %d", maxNestingDepth)
+				}
+			} else if c == '}' {
+				braceDepth--
+			}
+			advance()
+		}
+		if !closed {
+			return fmt.Errorf("unterminated template literal at %d:%d", startLine, startCol)
+		}
+		tokens = append(tokens, token{
+			kind:    tokTemplate,
+			value:   "",
+			line:    startLine,
+			col:     startCol,
+			endLine: line,
+			endCol:  col,
+		})
+		return nil
 	}
 
 	steps := 0
@@ -191,6 +419,151 @@ func tokenize(ctx context.Context, src []byte) ([]token, error) {
 		}
 
 		ch := s[i]
+
+		// Inside JSX text body: treat prose (apostrophes, URLs like https://, slashes,
+		// parentheses, etc.) as plain text until `<`, `{`, or `}`.
+		if f := topFrame(); f != nil && f.kind == frameJSXText {
+			if ch == '{' {
+				startLine, startCol := line, col
+				advance()
+				tokens = append(tokens, token{kind: tokPunct, value: "{", line: startLine, col: startCol, endLine: line, endCol: col})
+				frames = append(frames, lexFrame{kind: frameJSExpr, braceDepth: 1})
+				continue
+			}
+			if ch == '<' {
+				if peekByte(1) == '/' {
+					// Closing JSX tag `</Tag>` or fragment `</>`.
+					advance()
+					advance()
+					for i < n && s[i] != '>' {
+						advance()
+					}
+					if i < n && s[i] == '>' {
+						advance()
+					}
+					frames = frames[:len(frames)-1]
+					continue
+				}
+				if looksLikeJSXOpen(true) {
+					if peekByte(1) == '>' {
+						// Fragment `<>`.
+						advance()
+						advance()
+						frames = append(frames, lexFrame{kind: frameJSXText})
+						continue
+					}
+					advance() // consume '<'
+					for i < n {
+						nr, _ := utf8.DecodeRuneInString(s[i:])
+						if !isIdentPart(nr) && nr != '.' && nr != '-' {
+							break
+						}
+						advance()
+					}
+					frames = append(frames, lexFrame{kind: frameJSXTag})
+					continue
+				}
+			}
+			advance()
+			continue
+		}
+
+		// Inside JSX opening tag attributes `<Tag ... >` or `<Tag ... />`.
+		if f := topFrame(); f != nil && f.kind == frameJSXTag {
+			if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v' {
+				advance()
+				continue
+			}
+			if ch == '/' && peekByte(1) == '>' {
+				advance()
+				advance()
+				frames = frames[:len(frames)-1]
+				continue
+			}
+			if ch == '<' {
+				// Skip generic type arguments on JSX elements, e.g. <Select<Option> ... />.
+				gDepth := 0
+				for i < n {
+					if s[i] == '<' {
+						gDepth++
+					} else if s[i] == '>' {
+						gDepth--
+						advance()
+						if gDepth == 0 {
+							break
+						}
+						continue
+					}
+					advance()
+				}
+				continue
+			}
+			if ch == '>' {
+				advance()
+				f.kind = frameJSXText
+				continue
+			}
+			if ch == '{' {
+				startLine, startCol := line, col
+				advance()
+				tokens = append(tokens, token{kind: tokPunct, value: "{", line: startLine, col: startCol, endLine: line, endCol: col})
+				frames = append(frames, lexFrame{kind: frameJSExpr, braceDepth: 1})
+				continue
+			}
+			if ch == '\'' || ch == '"' {
+				quote := ch
+				startLine, startCol := line, col
+				advance()
+				var sb strings.Builder
+				closed := false
+				for i < n {
+					if s[i] == '\\' {
+						advance()
+						if i < n {
+							sb.WriteRune(advance())
+						}
+						continue
+					}
+					if s[i] == quote {
+						advance()
+						closed = true
+						break
+					}
+					sb.WriteRune(advance())
+				}
+				if !closed {
+					return nil, fmt.Errorf("unterminated string literal at %d:%d", startLine, startCol)
+				}
+				tokens = append(tokens, token{kind: tokString, value: sb.String(), line: startLine, col: startCol, endLine: line, endCol: col})
+				continue
+			}
+			if ch == '/' && peekByte(1) == '/' {
+				for i < n && s[i] != '\n' {
+					advance()
+				}
+				continue
+			}
+			if ch == '/' && peekByte(1) == '*' {
+				advance()
+				advance()
+				for i < n {
+					if s[i] == '*' && peekByte(1) == '/' {
+						advance()
+						advance()
+						break
+					}
+					advance()
+				}
+				continue
+			}
+			if ch == '=' {
+				advance()
+				continue
+			}
+			advance()
+			continue
+		}
+
 		// Whitespace.
 		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v' {
 			advance()
@@ -234,6 +607,42 @@ func tokenize(ctx context.Context, src []byte) ([]token, error) {
 			continue
 		}
 
+		// JSX element or fragment opening in JS/TS expression context.
+		if ch == '<' && looksLikeJSXOpen(false) {
+			if peekByte(1) == '>' {
+				advance()
+				advance()
+				frames = append(frames, lexFrame{kind: frameJSXText})
+				continue
+			}
+			advance() // consume '<'
+			for i < n {
+				nr, _ := utf8.DecodeRuneInString(s[i:])
+				if !isIdentPart(nr) && nr != '.' && nr != '-' {
+					break
+				}
+				advance()
+			}
+			frames = append(frames, lexFrame{kind: frameJSXTag})
+			continue
+		}
+
+		// Track brace depth inside JSX `{ ... }` expressions so `}` returns to JSX.
+		if f := topFrame(); f != nil && f.kind == frameJSExpr {
+			if ch == '{' {
+				f.braceDepth++
+			} else if ch == '}' {
+				f.braceDepth--
+				if f.braceDepth == 0 {
+					startLine, startCol := line, col
+					advance()
+					tokens = append(tokens, token{kind: tokPunct, value: "}", line: startLine, col: startCol, endLine: line, endCol: col})
+					frames = frames[:len(frames)-1]
+					continue
+				}
+			}
+		}
+
 		// String literals (' or ").
 		if ch == '\'' || ch == '"' {
 			quote := ch
@@ -272,54 +681,9 @@ func tokenize(ctx context.Context, src []byte) ([]token, error) {
 
 		// Template literal (`...`). Handles escapes and nested ${...}.
 		if ch == '`' {
-			startLine, startCol := line, col
-			advance()
-			braceDepth := 0
-			closed := false
-			for i < n {
-				if s[i] == '\\' {
-					advance()
-					if i < n {
-						advance()
-					}
-					continue
-				}
-				if s[i] == '$' && peekByte(1) == '{' {
-					advance()
-					advance()
-					braceDepth++
-					if braceDepth > maxNestingDepth {
-						return nil, fmt.Errorf("template nesting exceeds maximum depth %d", maxNestingDepth)
-					}
-					continue
-				}
-				if braceDepth > 0 {
-					if s[i] == '{' {
-						braceDepth++
-					} else if s[i] == '}' {
-						braceDepth--
-					}
-					advance()
-					continue
-				}
-				if s[i] == '`' {
-					advance()
-					closed = true
-					break
-				}
-				advance()
+			if err := scanTemplate(); err != nil {
+				return nil, err
 			}
-			if !closed {
-				return nil, fmt.Errorf("unterminated template literal at %d:%d", startLine, startCol)
-			}
-			tokens = append(tokens, token{
-				kind:    tokTemplate,
-				value:   "",
-				line:    startLine,
-				col:     startCol,
-				endLine: line,
-				endCol:  col,
-			})
 			continue
 		}
 

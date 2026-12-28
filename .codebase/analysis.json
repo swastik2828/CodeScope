@@ -5,550 +5,1721 @@
     "version": "2.0.0"
   },
   "metadata": {
-    "name": "https://github.com/swastik2828/Image-Stennography",
-    "root": "/tmp/codescope-github-1515879082/repo",
-    "fileCount": 11,
-    "sourceFileCount": 9
+    "name": ".",
+    "root": "/home/swastik/codescope",
+    "fileCount": 73,
+    "sourceFileCount": 58
   },
   "source": {
-    "type": "github",
-    "path": "/tmp/codescope-github-1515879082/repo",
-    "repository": "https://github.com/swastik2828/Image-Stennography",
-    "branch": "main",
-    "analyzedAt": "2026-12-28T15:30:08.313244193Z"
+    "type": "local",
+    "path": "/home/swastik/codescope",
+    "analyzedAt": "2026-12-28T17:12:09.108491814Z"
   },
   "languages": {
-    "Python": {
+    "Go": {
       "percentage": 100,
-      "lines": 1828,
-      "files": 9
+      "lines": 8354,
+      "files": 58
     }
   },
   "files": [
     {
-      "path": "app.py",
-      "language": "Python",
-      "package": "root",
-      "lines": 524,
-      "codeLines": 451,
-      "commentLines": 4,
-      "blankLines": 69,
-      "complexity": 113,
+      "path": "cmd/codescope/main.go",
+      "language": "Go",
+      "package": "main",
+      "lines": 323,
+      "codeLines": 269,
+      "commentLines": 11,
+      "blankLines": 43,
+      "complexity": 70,
       "functions": [
-        {
-          "name": "_init_state",
-          "visibility": "protected",
-          "lines": 12,
-          "complexity": 7
-        },
-        {
-          "name": "_go_to",
-          "visibility": "protected",
-          "lines": 2,
-          "complexity": 1
-        },
-        {
-          "name": "_safe_preview_image",
-          "visibility": "protected",
-          "lines": 7,
-          "complexity": 3
-        },
-        {
-          "name": "_build_stego_filename",
-          "visibility": "protected",
-          "lines": 2,
-          "complexity": 2
-        },
-        {
-          "name": "_render_sidebar",
-          "visibility": "protected",
-          "lines": 24,
-          "complexity": 2
-        },
-        {
-          "name": "_render_dashboard",
-          "visibility": "protected",
-          "lines": 50,
-          "complexity": 16
-        },
-        {
-          "name": "_render_capacity_panel",
-          "visibility": "protected",
-          "lines": 48,
-          "complexity": 11
-        },
-        {
-          "name": "_render_sender",
-          "visibility": "protected",
-          "lines": 181,
-          "complexity": 47
-        },
-        {
-          "name": "_render_receiver",
-          "visibility": "protected",
-          "lines": 102,
-          "complexity": 20
-        },
         {
           "name": "main",
-          "visibility": "public",
-          "lines": 14,
-          "complexity": 4
+          "visibility": "private",
+          "lines": 28,
+          "complexity": 6
+        },
+        {
+          "name": "parseAnalyzeArgs",
+          "visibility": "private",
+          "lines": 40,
+          "complexity": 12
+        },
+        {
+          "name": "isGitHubRepoTarget",
+          "visibility": "private",
+          "lines": 19,
+          "complexity": 14
+        },
+        {
+          "name": "runAnalysis",
+          "visibility": "private",
+          "lines": 163,
+          "complexity": 29
+        },
+        {
+          "name": "printSummary",
+          "visibility": "private",
+          "lines": 41,
+          "complexity": 9
         }
       ]
     },
     {
-      "path": "encryption.py",
-      "language": "Python",
-      "package": "root",
-      "lines": 179,
-      "codeLines": 130,
-      "commentLines": 17,
-      "blankLines": 32,
-      "complexity": 29,
+      "path": "cmd/codescope/main_test.go",
+      "language": "Go",
+      "package": "main",
+      "lines": 97,
+      "codeLines": 92,
+      "commentLines": 0,
+      "blankLines": 5,
+      "complexity": 12,
       "functions": [
         {
-          "name": "_derive_key",
-          "visibility": "protected",
-          "lines": 19,
-          "complexity": 3
+          "name": "TestParseAnalyzeArgs",
+          "visibility": "public",
+          "lines": 69,
+          "complexity": 9
         },
         {
-          "name": "encryption_overhead_bytes",
+          "name": "TestIsGitHubRepoTarget",
           "visibility": "public",
-          "lines": 6,
+          "lines": 21,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/analyzer/gate.go",
+      "language": "Go",
+      "package": "analyzer",
+      "lines": 36,
+      "codeLines": 28,
+      "commentLines": 1,
+      "blankLines": 7,
+      "complexity": 7,
+      "functions": [
+        {
+          "name": "EvaluateQualityGate",
+          "visibility": "public",
+          "lines": 26,
+          "complexity": 7
+        }
+      ]
+    },
+    {
+      "path": "internal/analyzer/orchestrator.go",
+      "language": "Go",
+      "package": "analyzer",
+      "lines": 338,
+      "codeLines": 293,
+      "commentLines": 10,
+      "blankLines": 35,
+      "complexity": 44,
+      "functions": [
+        {
+          "name": "NewOrchestrator",
+          "visibility": "public",
+          "lines": 20,
+          "complexity": 5
+        },
+        {
+          "name": "SetMaxFileSize",
+          "visibility": "public",
+          "lines": 2,
           "complexity": 1
         },
         {
-          "name": "encrypt_bytes",
+          "name": "Analyze",
           "visibility": "public",
-          "lines": 47,
-          "complexity": 4
+          "lines": 6,
+          "complexity": 2
         },
         {
-          "name": "decrypt_bytes",
+          "name": "AnalyzeWithReport",
           "visibility": "public",
-          "lines": 60,
-          "complexity": 21
+          "lines": 104,
+          "complexity": 22
+        },
+        {
+          "name": "analyzeFile",
+          "visibility": "private",
+          "lines": 128,
+          "complexity": 14
         }
       ]
     },
     {
-      "path": "payload.py",
-      "language": "Python",
-      "package": "root",
-      "lines": 170,
-      "codeLines": 115,
-      "commentLines": 14,
-      "blankLines": 41,
-      "complexity": 39,
+      "path": "internal/analyzer/orchestrator_test.go",
+      "language": "Go",
+      "package": "analyzer",
+      "lines": 127,
+      "codeLines": 112,
+      "commentLines": 1,
+      "blankLines": 14,
+      "complexity": 28,
       "functions": [
         {
-          "name": "build_inner_record",
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 0,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 12,
+          "complexity": 5
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "TestOrchestratorMixedAndDiagnostics",
+          "visibility": "public",
+          "lines": 49,
+          "complexity": 14
+        },
+        {
+          "name": "TestOrchestratorContextCancellation",
+          "visibility": "public",
+          "lines": 20,
+          "complexity": 3
+        },
+        {
+          "name": "TestOrchestratorMaxFileSize",
+          "visibility": "public",
+          "lines": 16,
+          "complexity": 4
+        }
+      ]
+    },
+    {
+      "path": "internal/analyzer/pipeline.go",
+      "language": "Go",
+      "package": "analyzer",
+      "lines": 290,
+      "codeLines": 260,
+      "commentLines": 5,
+      "blankLines": 25,
+      "complexity": 60,
+      "functions": [
+        {
+          "name": "NewDefaultRegistry",
+          "visibility": "public",
+          "lines": 14,
+          "complexity": 3
+        },
+        {
+          "name": "BuildReport",
+          "visibility": "public",
+          "lines": 175,
+          "complexity": 30
+        },
+        {
+          "name": "resolveImportTarget",
+          "visibility": "private",
+          "lines": 61,
+          "complexity": 25
+        },
+        {
+          "name": "displayLanguage",
+          "visibility": "private",
+          "lines": 5,
+          "complexity": 2
+        }
+      ]
+    },
+    {
+      "path": "internal/cache/cache.go",
+      "language": "Go",
+      "package": "cache",
+      "lines": 72,
+      "codeLines": 56,
+      "commentLines": 3,
+      "blankLines": 13,
+      "complexity": 11,
+      "functions": [
+        {
+          "name": "NewCacheManager",
+          "visibility": "public",
+          "lines": 12,
+          "complexity": 3
+        },
+        {
+          "name": "HashFile",
           "visibility": "public",
           "lines": 13,
           "complexity": 3
         },
         {
-          "name": "parse_inner_record",
+          "name": "Get",
           "visibility": "public",
-          "lines": 47,
-          "complexity": 17
-        },
-        {
-          "name": "frame_encrypted_payload",
-          "visibility": "public",
-          "lines": 10,
-          "complexity": 5
-        },
-        {
-          "name": "parse_frame_header",
-          "visibility": "public",
-          "lines": 20,
-          "complexity": 7
-        },
-        {
-          "name": "estimate_payload_size",
-          "visibility": "public",
-          "lines": 3,
-          "complexity": 2
-        },
-        {
-          "name": "pack_payload",
-          "visibility": "public",
-          "lines": 11,
+          "lines": 13,
           "complexity": 3
         },
         {
-          "name": "unpack_payload",
+          "name": "Set",
           "visibility": "public",
-          "lines": 4,
+          "lines": 7,
           "complexity": 2
         }
       ]
     },
     {
-      "path": "steganography.py",
-      "language": "Python",
-      "package": "root",
-      "lines": 258,
-      "codeLines": 181,
-      "commentLines": 25,
-      "blankLines": 52,
-      "complexity": 45,
+      "path": "internal/config/config.go",
+      "language": "Go",
+      "package": "config",
+      "lines": 64,
+      "codeLines": 53,
+      "commentLines": 3,
+      "blankLines": 8,
+      "complexity": 3,
       "functions": [
         {
-          "name": "_load_and_normalize_image",
-          "visibility": "protected",
-          "lines": 52,
-          "complexity": 25
+          "name": "LoadConfig",
+          "visibility": "public",
+          "lines": 25,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/detector/api.go",
+      "language": "Go",
+      "package": "detector",
+      "lines": 43,
+      "codeLines": 32,
+      "commentLines": 4,
+      "blankLines": 7,
+      "complexity": 4,
+      "functions": [
+        {
+          "name": "NewAPIDiscoverer",
+          "visibility": "public",
+          "lines": 4,
+          "complexity": 1
         },
         {
-          "name": "get_image_info",
+          "name": "ScanFile",
           "visibility": "public",
           "lines": 17,
-          "complexity": 2
-        },
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/detector/technology.go",
+      "language": "Go",
+      "package": "detector",
+      "lines": 51,
+      "codeLines": 32,
+      "commentLines": 10,
+      "blankLines": 9,
+      "complexity": 7,
+      "functions": [
         {
-          "name": "_encode_png",
-          "visibility": "protected",
-          "lines": 9,
-          "complexity": 4
-        },
-        {
-          "name": "_compute_psnr",
-          "visibility": "protected",
+          "name": "NewTechDetector",
+          "visibility": "public",
           "lines": 4,
+          "complexity": 1
+        },
+        {
+          "name": "AnalyzeManifest",
+          "visibility": "public",
+          "lines": 19,
+          "complexity": 4
+        },
+        {
+          "name": "Export",
+          "visibility": "public",
+          "lines": 6,
           "complexity": 2
+        }
+      ]
+    },
+    {
+      "path": "internal/graph/graph.go",
+      "language": "Go",
+      "package": "graph",
+      "lines": 42,
+      "codeLines": 34,
+      "commentLines": 1,
+      "blankLines": 7,
+      "complexity": 4,
+      "functions": [
+        {
+          "name": "NewGraph",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 1
         },
         {
-          "name": "embed_bytes",
+          "name": "AddEdge",
           "visibility": "public",
-          "lines": 55,
+          "lines": 18,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/graph/scc.go",
+      "language": "Go",
+      "package": "graph",
+      "lines": 64,
+      "codeLines": 53,
+      "commentLines": 3,
+      "blankLines": 8,
+      "complexity": 10,
+      "functions": [
+        {
+          "name": "DetectCycles",
+          "visibility": "public",
+          "lines": 51,
+          "complexity": 10
+        }
+      ]
+    },
+    {
+      "path": "internal/graph/scc_test.go",
+      "language": "Go",
+      "package": "graph",
+      "lines": 25,
+      "codeLines": 18,
+      "commentLines": 2,
+      "blankLines": 5,
+      "complexity": 3,
+      "functions": [
+        {
+          "name": "TestDetectCycles",
+          "visibility": "public",
+          "lines": 18,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/ir/metrics.go",
+      "language": "Go",
+      "package": "ir",
+      "lines": 54,
+      "codeLines": 41,
+      "commentLines": 3,
+      "blankLines": 10,
+      "complexity": 13,
+      "functions": [
+        {
+          "name": "CountLines",
+          "visibility": "public",
+          "lines": 47,
+          "complexity": 13
+        }
+      ]
+    },
+    {
+      "path": "internal/ir/models.go",
+      "language": "Go",
+      "package": "ir",
+      "lines": 101,
+      "codeLines": 83,
+      "commentLines": 5,
+      "blankLines": 13,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/ir/models_test.go",
+      "language": "Go",
+      "package": "ir",
+      "lines": 59,
+      "codeLines": 52,
+      "commentLines": 1,
+      "blankLines": 6,
+      "complexity": 11,
+      "functions": [
+        {
+          "name": "TestFileSerialization",
+          "visibility": "public",
+          "lines": 50,
+          "complexity": 11
+        }
+      ]
+    },
+    {
+      "path": "internal/language/detector.go",
+      "language": "Go",
+      "package": "language",
+      "lines": 200,
+      "codeLines": 168,
+      "commentLines": 11,
+      "blankLines": 21,
+      "complexity": 36,
+      "functions": [
+        {
+          "name": "NewDetector",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "isSupported",
+          "visibility": "private",
+          "lines": 5,
           "complexity": 4
         },
         {
-          "name": "extract_encrypted_bytes",
+          "name": "Detect",
           "visibility": "public",
-          "lines": 26,
-          "complexity": 4
+          "lines": 68,
+          "complexity": 11
         },
         {
-          "name": "hide_secret",
+          "name": "detectShebang",
+          "visibility": "private",
+          "lines": 35,
+          "complexity": 19
+        },
+        {
+          "name": "KnownLanguageForExtension",
+          "visibility": "public",
+          "lines": 3,
+          "complexity": 1
+        }
+      ]
+    },
+    {
+      "path": "internal/language/detector_test.go",
+      "language": "Go",
+      "package": "language",
+      "lines": 78,
+      "codeLines": 71,
+      "commentLines": 0,
+      "blankLines": 7,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "TestDetector",
+          "visibility": "public",
+          "lines": 65,
+          "complexity": 6
+        },
+        {
+          "name": "TestDetectorNilRegistry",
+          "visibility": "public",
+          "lines": 6,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/language/golang/analyzer.go",
+      "language": "Go",
+      "package": "golang",
+      "lines": 75,
+      "codeLines": 63,
+      "commentLines": 1,
+      "blankLines": 11,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "NewGoAnalyzer",
+          "visibility": "public",
+          "lines": 4,
+          "complexity": 1
+        },
+        {
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 23,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
           "visibility": "public",
           "lines": 10,
           "complexity": 2
         },
         {
-          "name": "recover_secret",
+          "name": "Extract",
           "visibility": "public",
-          "lines": 3,
+          "lines": 15,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/language/golang/analyzer_test.go",
+      "language": "Go",
+      "package": "golang",
+      "lines": 123,
+      "codeLines": 99,
+      "commentLines": 1,
+      "blankLines": 23,
+      "complexity": 28,
+      "functions": [
+        {
+          "name": "TestGoAnalyzerValidSource",
+          "visibility": "public",
+          "lines": 88,
+          "complexity": 22
+        },
+        {
+          "name": "TestGoAnalyzerInvalidAndCancelled",
+          "visibility": "public",
+          "lines": 16,
+          "complexity": 4
+        },
+        {
+          "name": "TestGoAnalyzerEmptySource",
+          "visibility": "public",
+          "lines": 5,
           "complexity": 2
         }
       ]
     },
     {
-      "path": "tests/conftest.py",
-      "language": "Python",
-      "package": "tests",
-      "lines": 10,
-      "codeLines": 6,
+      "path": "internal/language/javascript/analyzer.go",
+      "language": "Go",
+      "package": "javascript",
+      "lines": 67,
+      "codeLines": 59,
       "commentLines": 1,
+      "blankLines": 7,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "NewJSAnalyzer",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 23,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 9,
+          "complexity": 2
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 12,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/language/javascript/analyzer_test.go",
+      "language": "Go",
+      "package": "javascript",
+      "lines": 121,
+      "codeLines": 106,
+      "commentLines": 0,
+      "blankLines": 15,
+      "complexity": 20,
+      "functions": [
+        {
+          "name": "TestJSAnalyzerValidSource",
+          "visibility": "public",
+          "lines": 90,
+          "complexity": 14
+        },
+        {
+          "name": "TestJSAnalyzerEmptyAndInvalid",
+          "visibility": "public",
+          "lines": 19,
+          "complexity": 6
+        }
+      ]
+    },
+    {
+      "path": "internal/language/jsts/parser.go",
+      "language": "Go",
+      "package": "jsts",
+      "lines": 1454,
+      "codeLines": 1297,
+      "commentLines": 55,
+      "blankLines": 102,
+      "complexity": 540,
+      "functions": [
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 43,
+          "complexity": 8
+        },
+        {
+          "name": "ToIR",
+          "visibility": "public",
+          "lines": 35,
+          "complexity": 6
+        },
+        {
+          "name": "tokenize",
+          "visibility": "private",
+          "lines": 305,
+          "complexity": 91
+        },
+        {
+          "name": "isIdentStart",
+          "visibility": "private",
+          "lines": 2,
+          "complexity": 4
+        },
+        {
+          "name": "isIdentPart",
+          "visibility": "private",
+          "lines": 2,
+          "complexity": 4
+        },
+        {
+          "name": "validateBalanced",
+          "visibility": "private",
+          "lines": 35,
+          "complexity": 17
+        },
+        {
+          "name": "checkCtx",
+          "visibility": "private",
+          "lines": 5,
+          "complexity": 2
+        },
+        {
+          "name": "matchBlock",
+          "visibility": "private",
+          "lines": 26,
+          "complexity": 9
+        },
+        {
+          "name": "parseTopLevel",
+          "visibility": "private",
+          "lines": 247,
+          "complexity": 124
+        },
+        {
+          "name": "parseImport",
+          "visibility": "private",
+          "lines": 46,
+          "complexity": 29
+        },
+        {
+          "name": "parseFunction",
+          "visibility": "private",
+          "lines": 95,
+          "complexity": 37
+        },
+        {
+          "name": "parseClass",
+          "visibility": "private",
+          "lines": 49,
+          "complexity": 11
+        },
+        {
+          "name": "parseClassMembers",
+          "visibility": "private",
+          "lines": 127,
+          "complexity": 57
+        },
+        {
+          "name": "parseTSNamedBlock",
+          "visibility": "private",
+          "lines": 41,
+          "complexity": 11
+        },
+        {
+          "name": "parseTSNamespace",
+          "visibility": "private",
+          "lines": 42,
+          "complexity": 10
+        },
+        {
+          "name": "parseVariableDecl",
+          "visibility": "private",
+          "lines": 80,
+          "complexity": 24
+        },
+        {
+          "name": "detectFunctionExpr",
+          "visibility": "private",
+          "lines": 65,
+          "complexity": 41
+        },
+        {
+          "name": "arrowBodyRange",
+          "visibility": "private",
+          "lines": 7,
+          "complexity": 5
+        },
+        {
+          "name": "findStatementEnd",
+          "visibility": "private",
+          "lines": 33,
+          "complexity": 27
+        },
+        {
+          "name": "computeComplexity",
+          "visibility": "private",
+          "lines": 19,
+          "complexity": 7
+        },
+        {
+          "name": "addSymbol",
+          "visibility": "private",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "addImport",
+          "visibility": "private",
+          "lines": 13,
+          "complexity": 6
+        },
+        {
+          "name": "addExport",
+          "visibility": "private",
+          "lines": 6,
+          "complexity": 1
+        },
+        {
+          "name": "scopedID",
+          "visibility": "private",
+          "lines": 5,
+          "complexity": 2
+        },
+        {
+          "name": "visibilityFor",
+          "visibility": "private",
+          "lines": 8,
+          "complexity": 3
+        },
+        {
+          "name": "isDeclStart",
+          "visibility": "private",
+          "lines": 7,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/language/jsts/parser_test.go",
+      "language": "Go",
+      "package": "jsts",
+      "lines": 31,
+      "codeLines": 27,
+      "commentLines": 1,
+      "blankLines": 3,
+      "complexity": 5,
+      "functions": [
+        {
+          "name": "TestParseRejectsExcessiveNesting",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 2
+        },
+        {
+          "name": "TestParseHandlesCommentsStringsAndRegex",
+          "visibility": "public",
+          "lines": 15,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/language/language.go",
+      "language": "Go",
+      "package": "language",
+      "lines": 55,
+      "codeLines": 46,
+      "commentLines": 1,
+      "blankLines": 8,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/language/python/analyzer.go",
+      "language": "Go",
+      "package": "python",
+      "lines": 705,
+      "codeLines": 637,
+      "commentLines": 10,
+      "blankLines": 58,
+      "complexity": 177,
+      "functions": [
+        {
+          "name": "NewPyAnalyzer",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 23,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 16,
+          "complexity": 4
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 59,
+          "complexity": 12
+        },
+        {
+          "name": "parsePython",
+          "visibility": "private",
+          "lines": 239,
+          "complexity": 50
+        },
+        {
+          "name": "validatePythonLexical",
+          "visibility": "private",
+          "lines": 106,
+          "complexity": 42
+        },
+        {
+          "name": "parseImportStmt",
+          "visibility": "private",
+          "lines": 26,
+          "complexity": 5
+        },
+        {
+          "name": "parseFromImportStmt",
+          "visibility": "private",
+          "lines": 21,
+          "complexity": 3
+        },
+        {
+          "name": "leadingIndent",
+          "visibility": "private",
+          "lines": 12,
+          "complexity": 4
+        },
+        {
+          "name": "stripInlineComment",
+          "visibility": "private",
+          "lines": 23,
+          "complexity": 9
+        },
+        {
+          "name": "parenDelta",
+          "visibility": "private",
+          "lines": 27,
+          "complexity": 10
+        },
+        {
+          "name": "updateTripleState",
+          "visibility": "private",
+          "lines": 16,
+          "complexity": 9
+        },
+        {
+          "name": "lineComplexity",
+          "visibility": "private",
+          "lines": 12,
+          "complexity": 5
+        },
+        {
+          "name": "pythonVisibility",
+          "visibility": "private",
+          "lines": 11,
+          "complexity": 6
+        },
+        {
+          "name": "isUpperConstant",
+          "visibility": "private",
+          "lines": 14,
+          "complexity": 6
+        },
+        {
+          "name": "extractQuotedNames",
+          "visibility": "private",
+          "lines": 16,
+          "complexity": 8
+        },
+        {
+          "name": "scopedID",
+          "visibility": "private",
+          "lines": 5,
+          "complexity": 2
+        }
+      ]
+    },
+    {
+      "path": "internal/language/python/analyzer_test.go",
+      "language": "Go",
+      "package": "python",
+      "lines": 147,
+      "codeLines": 124,
+      "commentLines": 0,
+      "blankLines": 23,
+      "complexity": 25,
+      "functions": [
+        {
+          "name": "TestPythonAnalyzerValidSource",
+          "visibility": "public",
+          "lines": 107,
+          "complexity": 17
+        },
+        {
+          "name": "TestPythonAnalyzerEmptyInvalidAndCancelled",
+          "visibility": "public",
+          "lines": 28,
+          "complexity": 8
+        }
+      ]
+    },
+    {
+      "path": "internal/language/registry.go",
+      "language": "Go",
+      "package": "language",
+      "lines": 157,
+      "codeLines": 136,
+      "commentLines": 2,
+      "blankLines": 19,
+      "complexity": 30,
+      "functions": [
+        {
+          "name": "NewRegistry",
+          "visibility": "public",
+          "lines": 6,
+          "complexity": 1
+        },
+        {
+          "name": "normalizeExt",
+          "visibility": "private",
+          "lines": 6,
+          "complexity": 3
+        },
+        {
+          "name": "Register",
+          "visibility": "public",
+          "lines": 62,
+          "complexity": 16
+        },
+        {
+          "name": "Get",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 1
+        },
+        {
+          "name": "LookupByExtension",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 1
+        },
+        {
+          "name": "LookupByFilename",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 1
+        },
+        {
+          "name": "GetByExtension",
+          "visibility": "public",
+          "lines": 9,
+          "complexity": 2
+        },
+        {
+          "name": "GetByFilename",
+          "visibility": "public",
+          "lines": 9,
+          "complexity": 2
+        },
+        {
+          "name": "IsSupported",
+          "visibility": "public",
+          "lines": 3,
+          "complexity": 1
+        },
+        {
+          "name": "List",
+          "visibility": "public",
+          "lines": 11,
+          "complexity": 2
+        }
+      ]
+    },
+    {
+      "path": "internal/language/registry_test.go",
+      "language": "Go",
+      "package": "language",
+      "lines": 86,
+      "codeLines": 72,
+      "commentLines": 3,
+      "blankLines": 11,
+      "complexity": 23,
+      "functions": [
+        {
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 0,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "TestRegistryRegisterAndLookup",
+          "visibility": "public",
+          "lines": 64,
+          "complexity": 20
+        }
+      ]
+    },
+    {
+      "path": "internal/language/treesitter/parser.go",
+      "language": "Go",
+      "package": "treesitter",
+      "lines": 6,
+      "codeLines": 1,
+      "commentLines": 3,
+      "blankLines": 2,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/language/typescript/analyzer.go",
+      "language": "Go",
+      "package": "typescript",
+      "lines": 68,
+      "codeLines": 60,
+      "commentLines": 1,
+      "blankLines": 7,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "NewTSAnalyzer",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Definitions",
+          "visibility": "public",
+          "lines": 24,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 9,
+          "complexity": 2
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 12,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/language/typescript/analyzer_test.go",
+      "language": "Go",
+      "package": "typescript",
+      "lines": 119,
+      "codeLines": 99,
+      "commentLines": 0,
+      "blankLines": 20,
+      "complexity": 16,
+      "functions": [
+        {
+          "name": "TestTSAnalyzerValidSource",
+          "visibility": "public",
+          "lines": 96,
+          "complexity": 13
+        },
+        {
+          "name": "TestTSAnalyzerInvalidAndCancelled",
+          "visibility": "public",
+          "lines": 11,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/metrics/health.go",
+      "language": "Go",
+      "package": "metrics",
+      "lines": 123,
+      "codeLines": 99,
+      "commentLines": 5,
+      "blankLines": 19,
+      "complexity": 13,
+      "functions": [
+        {
+          "name": "NewHealthEngine",
+          "visibility": "public",
+          "lines": 11,
+          "complexity": 1
+        },
+        {
+          "name": "Calculate",
+          "visibility": "public",
+          "lines": 40,
+          "complexity": 3
+        },
+        {
+          "name": "calculateComplexity",
+          "visibility": "private",
+          "lines": 32,
+          "complexity": 6
+        },
+        {
+          "name": "calculateCoupling",
+          "visibility": "private",
+          "lines": 21,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/model/graph.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 32,
+      "codeLines": 28,
+      "commentLines": 0,
+      "blankLines": 4,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/model/health.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 29,
+      "codeLines": 25,
+      "commentLines": 0,
+      "blankLines": 4,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/model/metrics.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 18,
+      "codeLines": 16,
+      "commentLines": 0,
+      "blankLines": 2,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/model/repository.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 27,
+      "codeLines": 23,
+      "commentLines": 0,
+      "blankLines": 4,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/model/schema.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 60,
+      "codeLines": 51,
+      "commentLines": 1,
+      "blankLines": 8,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/model/symbol.go",
+      "language": "Go",
+      "package": "model",
+      "lines": 20,
+      "codeLines": 18,
+      "commentLines": 0,
+      "blankLines": 2,
+      "complexity": 1,
+      "functions": null
+    },
+    {
+      "path": "internal/parser/go_parser.go",
+      "language": "Go",
+      "package": "parser",
+      "lines": 358,
+      "codeLines": 311,
+      "commentLines": 9,
+      "blankLines": 38,
+      "complexity": 59,
+      "functions": [
+        {
+          "name": "NewGoParser",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Parse",
+          "visibility": "public",
+          "lines": 12,
+          "complexity": 3
+        },
+        {
+          "name": "ParseSource",
+          "visibility": "public",
+          "lines": 29,
+          "complexity": 7
+        },
+        {
+          "name": "ToLegacyModel",
+          "visibility": "public",
+          "lines": 45,
+          "complexity": 4
+        },
+        {
+          "name": "ToIR",
+          "visibility": "public",
+          "lines": 185,
+          "complexity": 31
+        },
+        {
+          "name": "goLocation",
+          "visibility": "private",
+          "lines": 10,
+          "complexity": 1
+        },
+        {
+          "name": "cyclomaticComplexity",
+          "visibility": "private",
+          "lines": 17,
+          "complexity": 6
+        },
+        {
+          "name": "receiverTypeName",
+          "visibility": "private",
+          "lines": 13,
+          "complexity": 6
+        }
+      ]
+    },
+    {
+      "path": "internal/parser/go_parser_test.go",
+      "language": "Go",
+      "package": "parser",
+      "lines": 47,
+      "codeLines": 42,
+      "commentLines": 0,
+      "blankLines": 5,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "TestGoParserLegacyParse",
+          "visibility": "public",
+          "lines": 38,
+          "complexity": 9
+        }
+      ]
+    },
+    {
+      "path": "internal/report/export.go",
+      "language": "Go",
+      "package": "report",
+      "lines": 28,
+      "codeLines": 21,
+      "commentLines": 1,
+      "blankLines": 6,
+      "complexity": 3,
+      "functions": [
+        {
+          "name": "ExportMarkdown",
+          "visibility": "public",
+          "lines": 15,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/report/html.go",
+      "language": "Go",
+      "package": "report",
+      "lines": 1331,
+      "codeLines": 1145,
+      "commentLines": 27,
+      "blankLines": 159,
+      "complexity": 9,
+      "functions": [
+        {
+          "name": "GenerateViewer",
+          "visibility": "public",
+          "lines": 32,
+          "complexity": 5
+        },
+        {
+          "name": "generateStandardReport",
+          "visibility": "private",
+          "lines": 10,
+          "complexity": 2
+        },
+        {
+          "name": "generateSingleFileReport",
+          "visibility": "private",
+          "lines": 10,
+          "complexity": 1
+        },
+        {
+          "name": "getHTMLTemplate",
+          "visibility": "private",
+          "lines": 1260,
+          "complexity": 1
+        }
+      ]
+    },
+    {
+      "path": "internal/report/html_test.go",
+      "language": "Go",
+      "package": "report",
+      "lines": 89,
+      "codeLines": 80,
+      "commentLines": 0,
+      "blankLines": 9,
+      "complexity": 13,
+      "functions": [
+        {
+          "name": "TestHTMLTemplateSupportsMultiLanguageThemesAndLegend",
+          "visibility": "public",
+          "lines": 37,
+          "complexity": 5
+        },
+        {
+          "name": "TestGenerateViewerInTempDir",
+          "visibility": "public",
+          "lines": 38,
+          "complexity": 8
+        }
+      ]
+    },
+    {
+      "path": "internal/report/json.go",
+      "language": "Go",
+      "package": "report",
+      "lines": 28,
+      "codeLines": 21,
+      "commentLines": 0,
+      "blankLines": 7,
+      "complexity": 3,
+      "functions": [
+        {
+          "name": "GenerateJSON",
+          "visibility": "public",
+          "lines": 16,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/report/migrate.go",
+      "language": "Go",
+      "package": "report",
+      "lines": 38,
+      "codeLines": 25,
+      "commentLines": 6,
+      "blankLines": 7,
+      "complexity": 5,
+      "functions": [
+        {
+          "name": "MigrateLegacyJSON",
+          "visibility": "public",
+          "lines": 26,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/scanner/concurrent.go",
+      "language": "Go",
+      "package": "scanner",
+      "lines": 69,
+      "codeLines": 49,
+      "commentLines": 8,
+      "blankLines": 12,
+      "complexity": 7,
+      "functions": [
+        {
+          "name": "NewConcurrentScanner",
+          "visibility": "public",
+          "lines": 5,
+          "complexity": 2
+        },
+        {
+          "name": "Run",
+          "visibility": "public",
+          "lines": 36,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/scanner/ignore.go",
+      "language": "Go",
+      "package": "scanner",
+      "lines": 40,
+      "codeLines": 33,
+      "commentLines": 1,
+      "blankLines": 6,
+      "complexity": 15,
+      "functions": [
+        {
+          "name": "IsIgnored",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "isIgnored",
+          "visibility": "private",
+          "lines": 22,
+          "complexity": 14
+        }
+      ]
+    },
+    {
+      "path": "internal/scanner/ignore_test.go",
+      "language": "Go",
+      "package": "scanner",
+      "lines": 48,
+      "codeLines": 45,
+      "commentLines": 0,
+      "blankLines": 3,
+      "complexity": 3,
+      "functions": [
+        {
+          "name": "TestIsIgnored",
+          "visibility": "public",
+          "lines": 41,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/scanner/language.go",
+      "language": "Go",
+      "package": "scanner",
+      "lines": 38,
+      "codeLines": 34,
+      "commentLines": 0,
+      "blankLines": 4,
+      "complexity": 3,
+      "functions": [
+        {
+          "name": "detectLanguage",
+          "visibility": "private",
+          "lines": 9,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/scanner/scanner.go",
+      "language": "Go",
+      "package": "scanner",
+      "lines": 83,
+      "codeLines": 70,
+      "commentLines": 0,
+      "blankLines": 13,
+      "complexity": 12,
+      "functions": [
+        {
+          "name": "NewScanner",
+          "visibility": "public",
+          "lines": 13,
+          "complexity": 3
+        },
+        {
+          "name": "Scan",
+          "visibility": "public",
+          "lines": 51,
+          "complexity": 9
+        }
+      ]
+    },
+    {
+      "path": "internal/source/archive.go",
+      "language": "Go",
+      "package": "source",
+      "lines": 89,
+      "codeLines": 66,
+      "commentLines": 5,
+      "blankLines": 18,
+      "complexity": 13,
+      "functions": [
+        {
+          "name": "NewSafeExtractor",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Extract",
+          "visibility": "public",
+          "lines": 45,
+          "complexity": 9
+        },
+        {
+          "name": "extractFile",
+          "visibility": "private",
+          "lines": 18,
+          "complexity": 3
+        }
+      ]
+    },
+    {
+      "path": "internal/source/github.go",
+      "language": "Go",
+      "package": "source",
+      "lines": 223,
+      "codeLines": 186,
+      "commentLines": 4,
+      "blankLines": 33,
+      "complexity": 40,
+      "functions": [
+        {
+          "name": "NewGitHubResolver",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "NewGitHubResolverWithBranch",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "ParseTarget",
+          "visibility": "public",
+          "lines": 26,
+          "complexity": 7
+        },
+        {
+          "name": "Resolve",
+          "visibility": "public",
+          "lines": 140,
+          "complexity": 26
+        },
+        {
+          "name": "downloadFile",
+          "visibility": "private",
+          "lines": 22,
+          "complexity": 5
+        }
+      ]
+    },
+    {
+      "path": "internal/source/github_test.go",
+      "language": "Go",
+      "package": "source",
+      "lines": 41,
+      "codeLines": 38,
+      "commentLines": 0,
+      "blankLines": 3,
+      "complexity": 8,
+      "functions": [
+        {
+          "name": "TestParseTarget",
+          "visibility": "public",
+          "lines": 36,
+          "complexity": 8
+        }
+      ]
+    },
+    {
+      "path": "internal/source/local.go",
+      "language": "Go",
+      "package": "source",
+      "lines": 33,
+      "codeLines": 27,
+      "commentLines": 0,
+      "blankLines": 6,
+      "complexity": 5,
+      "functions": [
+        {
+          "name": "NewLocalResolver",
+          "visibility": "public",
+          "lines": 2,
+          "complexity": 1
+        },
+        {
+          "name": "Resolve",
+          "visibility": "public",
+          "lines": 18,
+          "complexity": 4
+        }
+      ]
+    },
+    {
+      "path": "internal/source/source.go",
+      "language": "Go",
+      "package": "source",
+      "lines": 15,
+      "codeLines": 10,
+      "commentLines": 2,
       "blankLines": 3,
       "complexity": 1,
       "functions": null
     },
     {
-      "path": "tests/test_encryption.py",
-      "language": "Python",
+      "path": "tests/integration_test.go",
+      "language": "Go",
       "package": "tests",
-      "lines": 111,
-      "codeLines": 68,
-      "commentLines": 4,
-      "blankLines": 39,
-      "complexity": 12,
-      "functions": [
-        {
-          "name": "test_encrypt_decrypt_roundtrip_simple",
-          "visibility": "public",
-          "lines": 10,
-          "complexity": 1
-        },
-        {
-          "name": "test_random_salt_and_nonce_per_encryption",
-          "visibility": "public",
-          "lines": 9,
-          "complexity": 2
-        },
-        {
-          "name": "test_wrong_password_rejected",
-          "visibility": "public",
-          "lines": 4,
-          "complexity": 1
-        },
-        {
-          "name": "test_empty_password_rejected",
-          "visibility": "public",
-          "lines": 6,
-          "complexity": 1
-        },
-        {
-          "name": "test_tampered_ciphertext_rejected",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 1
-        },
-        {
-          "name": "test_tampered_auth_tag_rejected",
-          "visibility": "public",
-          "lines": 7,
-          "complexity": 1
-        },
-        {
-          "name": "test_tampered_aad_header_and_nonce_rejected",
-          "visibility": "public",
-          "lines": 6,
-          "complexity": 1
-        },
-        {
-          "name": "test_truncated_blob_rejected",
-          "visibility": "public",
-          "lines": 7,
-          "complexity": 1
-        },
-        {
-          "name": "test_invalid_version_rejected",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 1
-        },
-        {
-          "name": "test_invalid_argon2_memory_bound_rejected",
-          "visibility": "public",
-          "lines": 6,
-          "complexity": 1
-        },
-        {
-          "name": "test_unicode_password_supported",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 1
-        }
-      ]
-    },
-    {
-      "path": "tests/test_roundtrip.py",
-      "language": "Python",
-      "package": "tests",
-      "lines": 221,
-      "codeLines": 159,
+      "lines": 41,
+      "codeLines": 26,
       "commentLines": 7,
-      "blankLines": 55,
-      "complexity": 17,
+      "blankLines": 8,
+      "complexity": 4,
       "functions": [
         {
-          "name": "_carrier_png",
-          "visibility": "protected",
-          "lines": 6,
-          "complexity": 2
-        },
-        {
-          "name": "_carrier_bmp",
-          "visibility": "protected",
-          "lines": 5,
-          "complexity": 1
-        },
-        {
-          "name": "test_1_simple_text_message_roundtrip",
+          "name": "TestGoldenJSON",
           "visibility": "public",
-          "lines": 11,
-          "complexity": 1
-        },
-        {
-          "name": "test_2_complete_python_source_file_roundtrip",
-          "visibility": "public",
-          "lines": 33,
+          "lines": 26,
           "complexity": 4
-        },
-        {
-          "name": "test_3_preserve_indentation_spaces_tabs_newlines_and_special_chars",
-          "visibility": "public",
-          "lines": 18,
-          "complexity": 1
-        },
-        {
-          "name": "test_4_large_file_roundtrip_when_capacity_permits",
-          "visibility": "public",
-          "lines": 14,
-          "complexity": 2
-        },
-        {
-          "name": "test_5_reject_incorrect_password",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 1
-        },
-        {
-          "name": "test_6_detect_corrupted_stego_pixel_and_truncated_file",
-          "visibility": "public",
-          "lines": 24,
-          "complexity": 1
-        },
-        {
-          "name": "test_7_reject_insufficient_capacity",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 1
-        },
-        {
-          "name": "test_8_preserve_original_filenames_and_extensions",
-          "visibility": "public",
-          "lines": 9,
-          "complexity": 1
-        },
-        {
-          "name": "test_empty_content_and_path_traversal_sanitization",
-          "visibility": "public",
-          "lines": 7,
-          "complexity": 1
-        },
-        {
-          "name": "test_non_utf8_binary_bytes_roundtrip",
-          "visibility": "public",
-          "lines": 10,
-          "complexity": 1
         }
       ]
     },
     {
-      "path": "tests/test_steganography.py",
-      "language": "Python",
+      "path": "tests/multilang_test.go",
+      "language": "Go",
       "package": "tests",
-      "lines": 191,
-      "codeLines": 144,
-      "commentLines": 3,
-      "blankLines": 44,
-      "complexity": 21,
+      "lines": 128,
+      "codeLines": 109,
+      "commentLines": 0,
+      "blankLines": 19,
+      "complexity": 18,
       "functions": [
         {
-          "name": "_make_image_bytes",
-          "visibility": "protected",
-          "lines": 37,
-          "complexity": 10
-        },
-        {
-          "name": "test_capacity_calculation_rgb_and_rgba",
+          "name": "TestMultiLanguagePipelineIntegration",
           "visibility": "public",
-          "lines": 16,
-          "complexity": 1
-        },
-        {
-          "name": "test_embed_extract_exact_bytes_and_png_output",
-          "visibility": "public",
-          "lines": 12,
-          "complexity": 1
-        },
-        {
-          "name": "test_bmp_input_outputs_lossless_png",
-          "visibility": "public",
-          "lines": 12,
-          "complexity": 1
-        },
-        {
-          "name": "test_alpha_channel_strictly_preserved",
-          "visibility": "public",
-          "lines": 14,
-          "complexity": 1
-        },
-        {
-          "name": "test_grayscale_and_palette_images_supported",
-          "visibility": "public",
-          "lines": 6,
-          "complexity": 2
-        },
-        {
-          "name": "test_exact_capacity_boundary",
-          "visibility": "public",
-          "lines": 12,
-          "complexity": 1
-        },
-        {
-          "name": "test_image_without_hidden_data_rejected",
-          "visibility": "public",
-          "lines": 3,
-          "complexity": 1
-        },
-        {
-          "name": "test_corrupted_length_header_rejected",
-          "visibility": "public",
-          "lines": 7,
-          "complexity": 1
-        },
-        {
-          "name": "test_jpeg_and_spoofed_jpeg_rejected",
-          "visibility": "public",
-          "lines": 13,
-          "complexity": 1
-        },
-        {
-          "name": "test_corrupted_image_bytes_rejected",
-          "visibility": "public",
-          "lines": 8,
-          "complexity": 1
-        }
-      ]
-    },
-    {
-      "path": "utils.py",
-      "language": "Python",
-      "package": "root",
-      "lines": 164,
-      "codeLines": 105,
-      "commentLines": 18,
-      "blankLines": 41,
-      "complexity": 24,
-      "functions": [
-        {
-          "name": "sha256_hex",
-          "visibility": "public",
-          "lines": 2,
-          "complexity": 1
-        },
-        {
-          "name": "format_bytes",
-          "visibility": "public",
-          "lines": 8,
-          "complexity": 4
-        },
-        {
-          "name": "sanitize_filename",
-          "visibility": "public",
-          "lines": 18,
-          "complexity": 7
-        },
-        {
-          "name": "detect_language",
-          "visibility": "public",
-          "lines": 3,
-          "complexity": 2
-        },
-        {
-          "name": "is_text_content",
-          "visibility": "public",
-          "lines": 5,
-          "complexity": 3
-        },
-        {
-          "name": "validate_password",
-          "visibility": "public",
-          "lines": 3,
-          "complexity": 3
-        },
-        {
-          "name": "validate_content_bytes",
-          "visibility": "public",
-          "lines": 3,
-          "complexity": 4
+          "lines": 114,
+          "complexity": 18
         }
       ]
     }
@@ -556,145 +1727,1664 @@
   "graph": {
     "edges": [
       {
-        "id": "app.py-\u003epayload.py",
-        "from": "app.py",
-        "to": "payload.py",
+        "id": "cmd/codescope/main.go-\u003ecmd/codescope/main_test.go",
+        "from": "cmd/codescope/main.go",
+        "to": "cmd/codescope/main_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "cmd/codescope/main.go-\u003einternal/analyzer/gate.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/analyzer/gate.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "app.py-\u003esteganography.py",
-        "from": "app.py",
-        "to": "steganography.py",
+        "id": "cmd/codescope/main.go-\u003einternal/config/config.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/config/config.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "app.py-\u003eutils.py",
-        "from": "app.py",
-        "to": "utils.py",
+        "id": "cmd/codescope/main.go-\u003einternal/model/graph.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/model/graph.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "encryption.py-\u003eutils.py",
-        "from": "encryption.py",
-        "to": "utils.py",
+        "id": "cmd/codescope/main.go-\u003einternal/report/export.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/report/export.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "payload.py-\u003eencryption.py",
-        "from": "payload.py",
-        "to": "encryption.py",
+        "id": "cmd/codescope/main.go-\u003einternal/scanner/concurrent.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/scanner/concurrent.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "payload.py-\u003eutils.py",
-        "from": "payload.py",
-        "to": "utils.py",
+        "id": "cmd/codescope/main.go-\u003einternal/source/archive.go",
+        "from": "cmd/codescope/main.go",
+        "to": "internal/source/archive.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "steganography.py-\u003epayload.py",
-        "from": "steganography.py",
-        "to": "payload.py",
+        "id": "cmd/codescope/main_test.go-\u003ecmd/codescope/main.go",
+        "from": "cmd/codescope/main_test.go",
+        "to": "cmd/codescope/main.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/gate.go-\u003einternal/analyzer/orchestrator.go",
+        "from": "internal/analyzer/gate.go",
+        "to": "internal/analyzer/orchestrator.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/gate.go-\u003einternal/analyzer/orchestrator_test.go",
+        "from": "internal/analyzer/gate.go",
+        "to": "internal/analyzer/orchestrator_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/gate.go-\u003einternal/analyzer/pipeline.go",
+        "from": "internal/analyzer/gate.go",
+        "to": "internal/analyzer/pipeline.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/gate.go-\u003einternal/config/config.go",
+        "from": "internal/analyzer/gate.go",
+        "to": "internal/config/config.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "steganography.py-\u003eutils.py",
-        "from": "steganography.py",
-        "to": "utils.py",
+        "id": "internal/analyzer/gate.go-\u003einternal/model/graph.go",
+        "from": "internal/analyzer/gate.go",
+        "to": "internal/model/graph.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_encryption.py-\u003eencryption.py",
-        "from": "tests/test_encryption.py",
-        "to": "encryption.py",
+        "id": "internal/analyzer/orchestrator.go-\u003einternal/analyzer/gate.go",
+        "from": "internal/analyzer/orchestrator.go",
+        "to": "internal/analyzer/gate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator.go-\u003einternal/analyzer/orchestrator_test.go",
+        "from": "internal/analyzer/orchestrator.go",
+        "to": "internal/analyzer/orchestrator_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator.go-\u003einternal/analyzer/pipeline.go",
+        "from": "internal/analyzer/orchestrator.go",
+        "to": "internal/analyzer/pipeline.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator.go-\u003einternal/ir/metrics.go",
+        "from": "internal/analyzer/orchestrator.go",
+        "to": "internal/ir/metrics.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_encryption.py-\u003eutils.py",
-        "from": "tests/test_encryption.py",
-        "to": "utils.py",
+        "id": "internal/analyzer/orchestrator.go-\u003einternal/language/detector.go",
+        "from": "internal/analyzer/orchestrator.go",
+        "to": "internal/language/detector.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_roundtrip.py-\u003epayload.py",
-        "from": "tests/test_roundtrip.py",
-        "to": "payload.py",
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/analyzer/gate.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/analyzer/gate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/analyzer/orchestrator.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/analyzer/orchestrator.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/analyzer/pipeline.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/analyzer/pipeline.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/ir/metrics.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_roundtrip.py-\u003esteganography.py",
-        "from": "tests/test_roundtrip.py",
-        "to": "steganography.py",
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/language/detector.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/language/detector.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_roundtrip.py-\u003eutils.py",
-        "from": "tests/test_roundtrip.py",
-        "to": "utils.py",
+        "id": "internal/analyzer/orchestrator_test.go-\u003einternal/language/golang/analyzer.go",
+        "from": "internal/analyzer/orchestrator_test.go",
+        "to": "internal/language/golang/analyzer.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_steganography.py-\u003epayload.py",
-        "from": "tests/test_steganography.py",
-        "to": "payload.py",
+        "id": "internal/analyzer/pipeline.go-\u003einternal/analyzer/gate.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/analyzer/gate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/analyzer/orchestrator.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/analyzer/orchestrator.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/analyzer/orchestrator_test.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/analyzer/orchestrator_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/graph/graph.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/graph/graph.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_steganography.py-\u003esteganography.py",
-        "from": "tests/test_steganography.py",
-        "to": "steganography.py",
+        "id": "internal/analyzer/pipeline.go-\u003einternal/ir/metrics.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/ir/metrics.go",
         "type": "import",
         "weight": 1
       },
       {
-        "id": "tests/test_steganography.py-\u003eutils.py",
-        "from": "tests/test_steganography.py",
-        "to": "utils.py",
+        "id": "internal/analyzer/pipeline.go-\u003einternal/language/detector.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/language/golang/analyzer.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/language/golang/analyzer.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/language/javascript/analyzer.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/language/javascript/analyzer.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/language/python/analyzer.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/language/python/analyzer.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/language/typescript/analyzer.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/language/typescript/analyzer.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/metrics/health.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/metrics/health.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/analyzer/pipeline.go-\u003einternal/model/graph.go",
+        "from": "internal/analyzer/pipeline.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/cache/cache.go-\u003einternal/model/graph.go",
+        "from": "internal/cache/cache.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/detector/api.go-\u003einternal/detector/technology.go",
+        "from": "internal/detector/api.go",
+        "to": "internal/detector/technology.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/detector/technology.go-\u003einternal/detector/api.go",
+        "from": "internal/detector/technology.go",
+        "to": "internal/detector/api.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/graph.go-\u003einternal/graph/scc.go",
+        "from": "internal/graph/graph.go",
+        "to": "internal/graph/scc.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/graph.go-\u003einternal/graph/scc_test.go",
+        "from": "internal/graph/graph.go",
+        "to": "internal/graph/scc_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/graph.go-\u003einternal/model/graph.go",
+        "from": "internal/graph/graph.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/scc.go-\u003einternal/graph/graph.go",
+        "from": "internal/graph/scc.go",
+        "to": "internal/graph/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/scc.go-\u003einternal/graph/scc_test.go",
+        "from": "internal/graph/scc.go",
+        "to": "internal/graph/scc_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/scc_test.go-\u003einternal/graph/graph.go",
+        "from": "internal/graph/scc_test.go",
+        "to": "internal/graph/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/graph/scc_test.go-\u003einternal/graph/scc.go",
+        "from": "internal/graph/scc_test.go",
+        "to": "internal/graph/scc.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/metrics.go-\u003einternal/ir/models.go",
+        "from": "internal/ir/metrics.go",
+        "to": "internal/ir/models.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/metrics.go-\u003einternal/ir/models_test.go",
+        "from": "internal/ir/metrics.go",
+        "to": "internal/ir/models_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/models.go-\u003einternal/ir/metrics.go",
+        "from": "internal/ir/models.go",
+        "to": "internal/ir/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/models.go-\u003einternal/ir/models_test.go",
+        "from": "internal/ir/models.go",
+        "to": "internal/ir/models_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/models_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/ir/models_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/ir/models_test.go-\u003einternal/ir/models.go",
+        "from": "internal/ir/models_test.go",
+        "to": "internal/ir/models.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector.go-\u003einternal/language/detector_test.go",
+        "from": "internal/language/detector.go",
+        "to": "internal/language/detector_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector.go-\u003einternal/language/language.go",
+        "from": "internal/language/detector.go",
+        "to": "internal/language/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector.go-\u003einternal/language/registry.go",
+        "from": "internal/language/detector.go",
+        "to": "internal/language/registry.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector.go-\u003einternal/language/registry_test.go",
+        "from": "internal/language/detector.go",
+        "to": "internal/language/registry_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector_test.go-\u003einternal/language/detector.go",
+        "from": "internal/language/detector_test.go",
+        "to": "internal/language/detector.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector_test.go-\u003einternal/language/language.go",
+        "from": "internal/language/detector_test.go",
+        "to": "internal/language/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector_test.go-\u003einternal/language/registry.go",
+        "from": "internal/language/detector_test.go",
+        "to": "internal/language/registry.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/detector_test.go-\u003einternal/language/registry_test.go",
+        "from": "internal/language/detector_test.go",
+        "to": "internal/language/registry_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer.go-\u003einternal/language/golang/analyzer_test.go",
+        "from": "internal/language/golang/analyzer.go",
+        "to": "internal/language/golang/analyzer_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/golang/analyzer.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer.go-\u003einternal/language/detector.go",
+        "from": "internal/language/golang/analyzer.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer.go-\u003einternal/parser/go_parser.go",
+        "from": "internal/language/golang/analyzer.go",
+        "to": "internal/parser/go_parser.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer_test.go-\u003einternal/language/golang/analyzer.go",
+        "from": "internal/language/golang/analyzer_test.go",
+        "to": "internal/language/golang/analyzer.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/golang/analyzer_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/golang/analyzer_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer.go-\u003einternal/language/javascript/analyzer_test.go",
+        "from": "internal/language/javascript/analyzer.go",
+        "to": "internal/language/javascript/analyzer_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/javascript/analyzer.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer.go-\u003einternal/language/detector.go",
+        "from": "internal/language/javascript/analyzer.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer.go-\u003einternal/language/jsts/parser.go",
+        "from": "internal/language/javascript/analyzer.go",
+        "to": "internal/language/jsts/parser.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer_test.go-\u003einternal/language/javascript/analyzer.go",
+        "from": "internal/language/javascript/analyzer_test.go",
+        "to": "internal/language/javascript/analyzer.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/javascript/analyzer_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/javascript/analyzer_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/jsts/parser.go-\u003einternal/language/jsts/parser_test.go",
+        "from": "internal/language/jsts/parser.go",
+        "to": "internal/language/jsts/parser_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/jsts/parser.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/jsts/parser.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/jsts/parser_test.go-\u003einternal/language/jsts/parser.go",
+        "from": "internal/language/jsts/parser_test.go",
+        "to": "internal/language/jsts/parser.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/language.go-\u003einternal/language/detector.go",
+        "from": "internal/language/language.go",
+        "to": "internal/language/detector.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/language.go-\u003einternal/language/detector_test.go",
+        "from": "internal/language/language.go",
+        "to": "internal/language/detector_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/language.go-\u003einternal/language/registry.go",
+        "from": "internal/language/language.go",
+        "to": "internal/language/registry.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/language.go-\u003einternal/language/registry_test.go",
+        "from": "internal/language/language.go",
+        "to": "internal/language/registry_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/language.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/language.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/python/analyzer.go-\u003einternal/language/python/analyzer_test.go",
+        "from": "internal/language/python/analyzer.go",
+        "to": "internal/language/python/analyzer_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/python/analyzer.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/python/analyzer.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/python/analyzer.go-\u003einternal/language/detector.go",
+        "from": "internal/language/python/analyzer.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/python/analyzer_test.go-\u003einternal/language/python/analyzer.go",
+        "from": "internal/language/python/analyzer_test.go",
+        "to": "internal/language/python/analyzer.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/python/analyzer_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/python/analyzer_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry.go-\u003einternal/language/detector.go",
+        "from": "internal/language/registry.go",
+        "to": "internal/language/detector.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry.go-\u003einternal/language/detector_test.go",
+        "from": "internal/language/registry.go",
+        "to": "internal/language/detector_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry.go-\u003einternal/language/language.go",
+        "from": "internal/language/registry.go",
+        "to": "internal/language/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry.go-\u003einternal/language/registry_test.go",
+        "from": "internal/language/registry.go",
+        "to": "internal/language/registry_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry_test.go-\u003einternal/language/detector.go",
+        "from": "internal/language/registry_test.go",
+        "to": "internal/language/detector.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry_test.go-\u003einternal/language/detector_test.go",
+        "from": "internal/language/registry_test.go",
+        "to": "internal/language/detector_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry_test.go-\u003einternal/language/language.go",
+        "from": "internal/language/registry_test.go",
+        "to": "internal/language/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry_test.go-\u003einternal/language/registry.go",
+        "from": "internal/language/registry_test.go",
+        "to": "internal/language/registry.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/registry_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/registry_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer.go-\u003einternal/language/typescript/analyzer_test.go",
+        "from": "internal/language/typescript/analyzer.go",
+        "to": "internal/language/typescript/analyzer_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/typescript/analyzer.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer.go-\u003einternal/language/detector.go",
+        "from": "internal/language/typescript/analyzer.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer.go-\u003einternal/language/jsts/parser.go",
+        "from": "internal/language/typescript/analyzer.go",
+        "to": "internal/language/jsts/parser.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer_test.go-\u003einternal/language/typescript/analyzer.go",
+        "from": "internal/language/typescript/analyzer_test.go",
+        "to": "internal/language/typescript/analyzer.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/language/typescript/analyzer_test.go-\u003einternal/ir/metrics.go",
+        "from": "internal/language/typescript/analyzer_test.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/metrics/health.go-\u003einternal/model/graph.go",
+        "from": "internal/metrics/health.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/graph.go-\u003einternal/model/health.go",
+        "from": "internal/model/graph.go",
+        "to": "internal/model/health.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/graph.go-\u003einternal/model/metrics.go",
+        "from": "internal/model/graph.go",
+        "to": "internal/model/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/graph.go-\u003einternal/model/repository.go",
+        "from": "internal/model/graph.go",
+        "to": "internal/model/repository.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/graph.go-\u003einternal/model/schema.go",
+        "from": "internal/model/graph.go",
+        "to": "internal/model/schema.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/graph.go-\u003einternal/model/symbol.go",
+        "from": "internal/model/graph.go",
+        "to": "internal/model/symbol.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/health.go-\u003einternal/model/graph.go",
+        "from": "internal/model/health.go",
+        "to": "internal/model/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/health.go-\u003einternal/model/metrics.go",
+        "from": "internal/model/health.go",
+        "to": "internal/model/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/health.go-\u003einternal/model/repository.go",
+        "from": "internal/model/health.go",
+        "to": "internal/model/repository.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/health.go-\u003einternal/model/schema.go",
+        "from": "internal/model/health.go",
+        "to": "internal/model/schema.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/health.go-\u003einternal/model/symbol.go",
+        "from": "internal/model/health.go",
+        "to": "internal/model/symbol.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/metrics.go-\u003einternal/model/graph.go",
+        "from": "internal/model/metrics.go",
+        "to": "internal/model/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/metrics.go-\u003einternal/model/health.go",
+        "from": "internal/model/metrics.go",
+        "to": "internal/model/health.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/metrics.go-\u003einternal/model/repository.go",
+        "from": "internal/model/metrics.go",
+        "to": "internal/model/repository.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/metrics.go-\u003einternal/model/schema.go",
+        "from": "internal/model/metrics.go",
+        "to": "internal/model/schema.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/metrics.go-\u003einternal/model/symbol.go",
+        "from": "internal/model/metrics.go",
+        "to": "internal/model/symbol.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/repository.go-\u003einternal/model/graph.go",
+        "from": "internal/model/repository.go",
+        "to": "internal/model/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/repository.go-\u003einternal/model/health.go",
+        "from": "internal/model/repository.go",
+        "to": "internal/model/health.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/repository.go-\u003einternal/model/metrics.go",
+        "from": "internal/model/repository.go",
+        "to": "internal/model/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/repository.go-\u003einternal/model/schema.go",
+        "from": "internal/model/repository.go",
+        "to": "internal/model/schema.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/repository.go-\u003einternal/model/symbol.go",
+        "from": "internal/model/repository.go",
+        "to": "internal/model/symbol.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/schema.go-\u003einternal/model/graph.go",
+        "from": "internal/model/schema.go",
+        "to": "internal/model/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/schema.go-\u003einternal/model/health.go",
+        "from": "internal/model/schema.go",
+        "to": "internal/model/health.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/schema.go-\u003einternal/model/metrics.go",
+        "from": "internal/model/schema.go",
+        "to": "internal/model/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/schema.go-\u003einternal/model/repository.go",
+        "from": "internal/model/schema.go",
+        "to": "internal/model/repository.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/schema.go-\u003einternal/model/symbol.go",
+        "from": "internal/model/schema.go",
+        "to": "internal/model/symbol.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/symbol.go-\u003einternal/model/graph.go",
+        "from": "internal/model/symbol.go",
+        "to": "internal/model/graph.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/symbol.go-\u003einternal/model/health.go",
+        "from": "internal/model/symbol.go",
+        "to": "internal/model/health.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/symbol.go-\u003einternal/model/metrics.go",
+        "from": "internal/model/symbol.go",
+        "to": "internal/model/metrics.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/symbol.go-\u003einternal/model/repository.go",
+        "from": "internal/model/symbol.go",
+        "to": "internal/model/repository.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/model/symbol.go-\u003einternal/model/schema.go",
+        "from": "internal/model/symbol.go",
+        "to": "internal/model/schema.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/parser/go_parser.go-\u003einternal/parser/go_parser_test.go",
+        "from": "internal/parser/go_parser.go",
+        "to": "internal/parser/go_parser_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/parser/go_parser.go-\u003einternal/ir/metrics.go",
+        "from": "internal/parser/go_parser.go",
+        "to": "internal/ir/metrics.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/parser/go_parser.go-\u003einternal/model/graph.go",
+        "from": "internal/parser/go_parser.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/parser/go_parser_test.go-\u003einternal/parser/go_parser.go",
+        "from": "internal/parser/go_parser_test.go",
+        "to": "internal/parser/go_parser.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/export.go-\u003einternal/report/html.go",
+        "from": "internal/report/export.go",
+        "to": "internal/report/html.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/export.go-\u003einternal/report/html_test.go",
+        "from": "internal/report/export.go",
+        "to": "internal/report/html_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/export.go-\u003einternal/report/json.go",
+        "from": "internal/report/export.go",
+        "to": "internal/report/json.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/export.go-\u003einternal/report/migrate.go",
+        "from": "internal/report/export.go",
+        "to": "internal/report/migrate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/export.go-\u003einternal/model/graph.go",
+        "from": "internal/report/export.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html.go-\u003einternal/report/export.go",
+        "from": "internal/report/html.go",
+        "to": "internal/report/export.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html.go-\u003einternal/report/html_test.go",
+        "from": "internal/report/html.go",
+        "to": "internal/report/html_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html.go-\u003einternal/report/json.go",
+        "from": "internal/report/html.go",
+        "to": "internal/report/json.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html.go-\u003einternal/report/migrate.go",
+        "from": "internal/report/html.go",
+        "to": "internal/report/migrate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html.go-\u003einternal/model/graph.go",
+        "from": "internal/report/html.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html_test.go-\u003einternal/report/export.go",
+        "from": "internal/report/html_test.go",
+        "to": "internal/report/export.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html_test.go-\u003einternal/report/html.go",
+        "from": "internal/report/html_test.go",
+        "to": "internal/report/html.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html_test.go-\u003einternal/report/json.go",
+        "from": "internal/report/html_test.go",
+        "to": "internal/report/json.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html_test.go-\u003einternal/report/migrate.go",
+        "from": "internal/report/html_test.go",
+        "to": "internal/report/migrate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/html_test.go-\u003einternal/model/graph.go",
+        "from": "internal/report/html_test.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/json.go-\u003einternal/report/export.go",
+        "from": "internal/report/json.go",
+        "to": "internal/report/export.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/json.go-\u003einternal/report/html.go",
+        "from": "internal/report/json.go",
+        "to": "internal/report/html.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/json.go-\u003einternal/report/html_test.go",
+        "from": "internal/report/json.go",
+        "to": "internal/report/html_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/json.go-\u003einternal/report/migrate.go",
+        "from": "internal/report/json.go",
+        "to": "internal/report/migrate.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/json.go-\u003einternal/model/graph.go",
+        "from": "internal/report/json.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/migrate.go-\u003einternal/report/export.go",
+        "from": "internal/report/migrate.go",
+        "to": "internal/report/export.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/migrate.go-\u003einternal/report/html.go",
+        "from": "internal/report/migrate.go",
+        "to": "internal/report/html.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/migrate.go-\u003einternal/report/html_test.go",
+        "from": "internal/report/migrate.go",
+        "to": "internal/report/html_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/migrate.go-\u003einternal/report/json.go",
+        "from": "internal/report/migrate.go",
+        "to": "internal/report/json.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/report/migrate.go-\u003einternal/model/graph.go",
+        "from": "internal/report/migrate.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/concurrent.go-\u003einternal/scanner/ignore.go",
+        "from": "internal/scanner/concurrent.go",
+        "to": "internal/scanner/ignore.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/concurrent.go-\u003einternal/scanner/ignore_test.go",
+        "from": "internal/scanner/concurrent.go",
+        "to": "internal/scanner/ignore_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/concurrent.go-\u003einternal/scanner/language.go",
+        "from": "internal/scanner/concurrent.go",
+        "to": "internal/scanner/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/concurrent.go-\u003einternal/scanner/scanner.go",
+        "from": "internal/scanner/concurrent.go",
+        "to": "internal/scanner/scanner.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/concurrent.go-\u003einternal/model/graph.go",
+        "from": "internal/scanner/concurrent.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore.go-\u003einternal/scanner/concurrent.go",
+        "from": "internal/scanner/ignore.go",
+        "to": "internal/scanner/concurrent.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore.go-\u003einternal/scanner/ignore_test.go",
+        "from": "internal/scanner/ignore.go",
+        "to": "internal/scanner/ignore_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore.go-\u003einternal/scanner/language.go",
+        "from": "internal/scanner/ignore.go",
+        "to": "internal/scanner/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore.go-\u003einternal/scanner/scanner.go",
+        "from": "internal/scanner/ignore.go",
+        "to": "internal/scanner/scanner.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore_test.go-\u003einternal/scanner/concurrent.go",
+        "from": "internal/scanner/ignore_test.go",
+        "to": "internal/scanner/concurrent.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore_test.go-\u003einternal/scanner/ignore.go",
+        "from": "internal/scanner/ignore_test.go",
+        "to": "internal/scanner/ignore.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore_test.go-\u003einternal/scanner/language.go",
+        "from": "internal/scanner/ignore_test.go",
+        "to": "internal/scanner/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/ignore_test.go-\u003einternal/scanner/scanner.go",
+        "from": "internal/scanner/ignore_test.go",
+        "to": "internal/scanner/scanner.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/language.go-\u003einternal/scanner/concurrent.go",
+        "from": "internal/scanner/language.go",
+        "to": "internal/scanner/concurrent.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/language.go-\u003einternal/scanner/ignore.go",
+        "from": "internal/scanner/language.go",
+        "to": "internal/scanner/ignore.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/language.go-\u003einternal/scanner/ignore_test.go",
+        "from": "internal/scanner/language.go",
+        "to": "internal/scanner/ignore_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/language.go-\u003einternal/scanner/scanner.go",
+        "from": "internal/scanner/language.go",
+        "to": "internal/scanner/scanner.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/language.go-\u003einternal/language/detector.go",
+        "from": "internal/scanner/language.go",
+        "to": "internal/language/detector.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/scanner/concurrent.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/scanner/concurrent.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/scanner/ignore.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/scanner/ignore.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/scanner/ignore_test.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/scanner/ignore_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/scanner/language.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/scanner/language.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/config/config.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/config/config.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/scanner/scanner.go-\u003einternal/model/graph.go",
+        "from": "internal/scanner/scanner.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/archive.go-\u003einternal/source/github.go",
+        "from": "internal/source/archive.go",
+        "to": "internal/source/github.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/archive.go-\u003einternal/source/github_test.go",
+        "from": "internal/source/archive.go",
+        "to": "internal/source/github_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/archive.go-\u003einternal/source/local.go",
+        "from": "internal/source/archive.go",
+        "to": "internal/source/local.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/archive.go-\u003einternal/source/source.go",
+        "from": "internal/source/archive.go",
+        "to": "internal/source/source.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/archive.go-\u003einternal/config/config.go",
+        "from": "internal/source/archive.go",
+        "to": "internal/config/config.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github.go-\u003einternal/source/archive.go",
+        "from": "internal/source/github.go",
+        "to": "internal/source/archive.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github.go-\u003einternal/source/github_test.go",
+        "from": "internal/source/github.go",
+        "to": "internal/source/github_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github.go-\u003einternal/source/local.go",
+        "from": "internal/source/github.go",
+        "to": "internal/source/local.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github.go-\u003einternal/source/source.go",
+        "from": "internal/source/github.go",
+        "to": "internal/source/source.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github.go-\u003einternal/config/config.go",
+        "from": "internal/source/github.go",
+        "to": "internal/config/config.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github_test.go-\u003einternal/source/archive.go",
+        "from": "internal/source/github_test.go",
+        "to": "internal/source/archive.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github_test.go-\u003einternal/source/github.go",
+        "from": "internal/source/github_test.go",
+        "to": "internal/source/github.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github_test.go-\u003einternal/source/local.go",
+        "from": "internal/source/github_test.go",
+        "to": "internal/source/local.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/github_test.go-\u003einternal/source/source.go",
+        "from": "internal/source/github_test.go",
+        "to": "internal/source/source.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/local.go-\u003einternal/source/archive.go",
+        "from": "internal/source/local.go",
+        "to": "internal/source/archive.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/local.go-\u003einternal/source/github.go",
+        "from": "internal/source/local.go",
+        "to": "internal/source/github.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/local.go-\u003einternal/source/github_test.go",
+        "from": "internal/source/local.go",
+        "to": "internal/source/github_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/local.go-\u003einternal/source/source.go",
+        "from": "internal/source/local.go",
+        "to": "internal/source/source.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/source.go-\u003einternal/source/archive.go",
+        "from": "internal/source/source.go",
+        "to": "internal/source/archive.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/source.go-\u003einternal/source/github.go",
+        "from": "internal/source/source.go",
+        "to": "internal/source/github.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/source.go-\u003einternal/source/github_test.go",
+        "from": "internal/source/source.go",
+        "to": "internal/source/github_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "internal/source/source.go-\u003einternal/source/local.go",
+        "from": "internal/source/source.go",
+        "to": "internal/source/local.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "tests/integration_test.go-\u003etests/multilang_test.go",
+        "from": "tests/integration_test.go",
+        "to": "tests/multilang_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "tests/integration_test.go-\u003einternal/model/graph.go",
+        "from": "tests/integration_test.go",
+        "to": "internal/model/graph.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "tests/multilang_test.go-\u003etests/integration_test.go",
+        "from": "tests/multilang_test.go",
+        "to": "tests/integration_test.go",
+        "type": "package",
+        "weight": 1
+      },
+      {
+        "id": "tests/multilang_test.go-\u003einternal/analyzer/gate.go",
+        "from": "tests/multilang_test.go",
+        "to": "internal/analyzer/gate.go",
+        "type": "import",
+        "weight": 1
+      },
+      {
+        "id": "tests/multilang_test.go-\u003einternal/model/graph.go",
+        "from": "tests/multilang_test.go",
+        "to": "internal/model/graph.go",
         "type": "import",
         "weight": 1
       }
     ]
   },
-  "issues": null,
+  "issues": [
+    {
+      "id": "cycle-1",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/model/symbol.go -\u003e internal/model/schema.go -\u003e internal/model/repository.go -\u003e internal/model/metrics.go -\u003e internal/model/health.go -\u003e internal/model/graph.go",
+      "description": "Circular dependency detected involving files: internal/model/symbol.go -\u003e internal/model/schema.go -\u003e internal/model/repository.go -\u003e internal/model/metrics.go -\u003e internal/model/health.go -\u003e internal/model/graph.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-2",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/report/migrate.go -\u003e internal/report/json.go -\u003e internal/report/html_test.go -\u003e internal/report/html.go -\u003e internal/report/export.go",
+      "description": "Circular dependency detected involving files: internal/report/migrate.go -\u003e internal/report/json.go -\u003e internal/report/html_test.go -\u003e internal/report/html.go -\u003e internal/report/export.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-3",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/ir/models_test.go -\u003e internal/ir/models.go -\u003e internal/ir/metrics.go",
+      "description": "Circular dependency detected involving files: internal/ir/models_test.go -\u003e internal/ir/models.go -\u003e internal/ir/metrics.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-4",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/registry_test.go -\u003e internal/language/registry.go -\u003e internal/language/detector_test.go -\u003e internal/language/detector.go -\u003e internal/language/language.go",
+      "description": "Circular dependency detected involving files: internal/language/registry_test.go -\u003e internal/language/registry.go -\u003e internal/language/detector_test.go -\u003e internal/language/detector.go -\u003e internal/language/language.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-5",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/scanner/scanner.go -\u003e internal/scanner/language.go -\u003e internal/scanner/ignore.go -\u003e internal/scanner/concurrent.go -\u003e internal/scanner/ignore_test.go",
+      "description": "Circular dependency detected involving files: internal/scanner/scanner.go -\u003e internal/scanner/language.go -\u003e internal/scanner/ignore.go -\u003e internal/scanner/concurrent.go -\u003e internal/scanner/ignore_test.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-6",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/parser/go_parser_test.go -\u003e internal/parser/go_parser.go",
+      "description": "Circular dependency detected involving files: internal/parser/go_parser_test.go -\u003e internal/parser/go_parser.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-7",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/golang/analyzer_test.go -\u003e internal/language/golang/analyzer.go",
+      "description": "Circular dependency detected involving files: internal/language/golang/analyzer_test.go -\u003e internal/language/golang/analyzer.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-8",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/graph/scc_test.go -\u003e internal/graph/scc.go -\u003e internal/graph/graph.go",
+      "description": "Circular dependency detected involving files: internal/graph/scc_test.go -\u003e internal/graph/scc.go -\u003e internal/graph/graph.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-9",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/jsts/parser_test.go -\u003e internal/language/jsts/parser.go",
+      "description": "Circular dependency detected involving files: internal/language/jsts/parser_test.go -\u003e internal/language/jsts/parser.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-10",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/javascript/analyzer_test.go -\u003e internal/language/javascript/analyzer.go",
+      "description": "Circular dependency detected involving files: internal/language/javascript/analyzer_test.go -\u003e internal/language/javascript/analyzer.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-11",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/python/analyzer_test.go -\u003e internal/language/python/analyzer.go",
+      "description": "Circular dependency detected involving files: internal/language/python/analyzer_test.go -\u003e internal/language/python/analyzer.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-12",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/language/typescript/analyzer_test.go -\u003e internal/language/typescript/analyzer.go",
+      "description": "Circular dependency detected involving files: internal/language/typescript/analyzer_test.go -\u003e internal/language/typescript/analyzer.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-13",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/analyzer/orchestrator_test.go -\u003e internal/analyzer/orchestrator.go -\u003e internal/analyzer/gate.go -\u003e internal/analyzer/pipeline.go",
+      "description": "Circular dependency detected involving files: internal/analyzer/orchestrator_test.go -\u003e internal/analyzer/orchestrator.go -\u003e internal/analyzer/gate.go -\u003e internal/analyzer/pipeline.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-14",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/source/source.go -\u003e internal/source/local.go -\u003e internal/source/github.go -\u003e internal/source/archive.go -\u003e internal/source/github_test.go",
+      "description": "Circular dependency detected involving files: internal/source/source.go -\u003e internal/source/local.go -\u003e internal/source/github.go -\u003e internal/source/archive.go -\u003e internal/source/github_test.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-15",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "internal/detector/api.go -\u003e internal/detector/technology.go",
+      "description": "Circular dependency detected involving files: internal/detector/api.go -\u003e internal/detector/technology.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-16",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "cmd/codescope/main_test.go -\u003e cmd/codescope/main.go",
+      "description": "Circular dependency detected involving files: cmd/codescope/main_test.go -\u003e cmd/codescope/main.go",
+      "recommendation": ""
+    },
+    {
+      "id": "cycle-17",
+      "rule": "Circular Dependency",
+      "severity": "high",
+      "category": "architecture",
+      "file": "tests/multilang_test.go -\u003e tests/integration_test.go",
+      "description": "Circular dependency detected involving files: tests/multilang_test.go -\u003e tests/integration_test.go",
+      "recommendation": ""
+    }
+  ],
   "health": {
-    "overall": 83,
+    "overall": 0,
     "confidence": 80,
     "dimensions": {
       "Complexity": {
-        "score": 70,
+        "score": 0,
         "confidence": 90,
         "evidence": [
           {
             "type": "negative",
-            "description": "Found 3 functions exhibiting critical complexity (\u003e20)."
+            "description": "Found 17 functions exhibiting critical complexity (\u003e20)."
           }
         ]
       },
       "Coupling": {
-        "score": 100,
+        "score": 0,
         "confidence": 85,
         "evidence": [
           {
-            "type": "positive",
-            "description": "No circular dependencies found."
+            "type": "negative",
+            "description": "Circular dependencies detected, indicating high coupling."
           }
         ]
       }
     }
   },
-  "skippedFiles": 2
+  "skippedFiles": 15
 }

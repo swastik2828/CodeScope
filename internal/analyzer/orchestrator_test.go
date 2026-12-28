@@ -125,3 +125,29 @@ func TestOrchestratorMaxFileSize(t *testing.T) {
 		t.Fatalf("expected big.go to be skipped, got analyzed=%d skipped=%+v", out.Analyzed, out.Skipped)
 	}
 }
+
+func TestOrchestratorPassesTSXAndJSXPathsToParser(t *testing.T) {
+	reg, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files := map[string]string{
+		"src/DashboardView.tsx": `export function DashboardView() { return (<p>Don't worry (ok) — https://example.com</p>); }`,
+		"src/Card.jsx":          `export const Card = () => <div>It's fine! <span>a</span><span>b</span></div>;`,
+	}
+
+	orch := NewOrchestrator(reg, 2, 5*time.Second)
+	out, err := orch.AnalyzeWithReport(context.Background(), []string{"src/DashboardView.tsx", "src/Card.jsx"}, func(p string) ([]byte, error) {
+		return []byte(files[p]), nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(out.Diagnostics) > 0 {
+		t.Fatalf("expected no diagnostics, got %+v", out.Diagnostics)
+	}
+	if out.Analyzed != 2 {
+		t.Fatalf("expected 2 analyzed files, got %d", out.Analyzed)
+	}
+}

@@ -45,9 +45,13 @@ The score provides a quick way to understand the overall structural condition of
 
 ### 📑 Interactive HTML Reports
 
-Generate a standalone, heavily styled HTML dashboard containing the analysis results.
+Generate self-contained, heavily styled HTML dashboards containing the analysis results:
 
-Instead of dealing with raw terminal output, you can explore your codebase through a visual report.
+* **Multi-language color coding & dynamic themes** — distinct colors for Go, JavaScript, TypeScript, Python, Java, C/C++, C#, Rust, PHP, Ruby, Kotlin, Swift, SQL, Shell, HTML, CSS, and more, with UI accents that adapt to the dominant or filtered language
+* **Dynamic graph legend & language breakdown** — proportional stacked bar, clickable language chips, and an interactive legend that filters the dependency graph live
+* **Color-coded file explorer & details** — language badges in the inventory table and language-tinted function/detail cards
+* **High-contrast Health Score card** — semantic color readout with progress bar and confidence indicator
+* **Offline-ready & downloadable** — JSON data is safely embedded directly in `index.html` (no `file://` CORS issues), with one-click **Download HTML** and **Download JSON** buttons in the sidebar
 
 ---
 
@@ -105,16 +109,22 @@ You can then run the binary directly:
 ./codescope
 ```
 
-Optionally, move it into your PATH:
+Optionally, install it into a directory on your `PATH` so you can run `codescope` globally:
 
 ```bash
+# User-local install (no sudo required if ~/.local/bin is on your PATH)
+go build -o ~/.local/bin/codescope ./cmd/codescope
+
+# Or system-wide install
 sudo mv codescope /usr/local/bin/
 ```
+
+When you pull or make future changes, re-run the build command above to update the installed binary.
 
 You can now use:
 
 ```bash
-codescope
+codescope analyze .
 ```
 
 ---
@@ -123,47 +133,59 @@ codescope
 
 CodeScope supports analyzing both **local projects** and **GitHub repositories**.
 
+Pass **one target** per command: `.` (or a local path) for a local folder, **or** a GitHub repository. Flags can be placed either before or after the target.
+
 ## Analyze a Local Project
 
 Navigate to the project you want to analyze and run:
 
 ```bash
-./codescope analyze .
-```
-
-Or, if CodeScope is available globally:
-
-```bash
 codescope analyze .
 ```
 
-You can also provide a specific local project path:
+Or specify a local project path:
 
 ```bash
 codescope analyze /path/to/project
 ```
 
+Running `codescope analyze` with no target defaults to `.`.
+
 ---
 
 ## 🌐 Analyze a GitHub Repository
 
-You don't need to manually clone a repository before analyzing it.
-
-Use:
+You don't need to manually clone a repository before analyzing it. All of these formats are supported:
 
 ```bash
-./codescope analyze github.com/[user]/repo_name
+codescope analyze https://github.com/swastik2828/CLI-to-do
+codescope analyze https://github.com/swastik2828/CLI-to-do/tree/main
+codescope analyze github.com/swastik2828/CLI-to-do
+codescope analyze swastik2828/CLI-to-do
+codescope analyze git@github.com:swastik2828/CLI-to-do.git
 ```
 
-For example:
+CodeScope automatically clones (or downloads a zip archive of) the repository into a temporary directory, resolves the repository's default branch (or the branch in `--branch` / `/tree/<branch>`), and analyzes it. Query strings (`?tab=...`) and URL fragments (`#...`) are stripped automatically; quote URLs containing `?` or `&` in your shell.
+
+## Save Reports to a Custom Local Folder
+
+Use `--out` (or `-o`) to save `analysis.json`, `index.html`, and standalone `codescope-report.html` directly to any local directory (`~/` is expanded automatically):
 
 ```bash
-./codescope analyze github.com/swastik2828/CLI-to-do
+codescope analyze . --out ~/Downloads/my-project-report
+codescope analyze https://github.com/owner/repo -o ~/Downloads/repo-report
 ```
 
-CodeScope will retrieve the repository and analyze its codebase.
+## CLI Flags
 
-This makes it possible to quickly inspect repositories directly from the command line.
+| Flag | Default | Description |
+|---|---|---|
+| `--branch <name>` | *(repo default / URL branch)* | Branch to analyze for GitHub repositories |
+| `--format <fmt>` | `html` | Output format (`html`, `html-single`, `json`) |
+| `--out <dir>`, `-o <dir>` | `.codescope/report` | Local output directory for report files (skips `.codebase/` mirroring when set) |
+| `--ci` | `false` | Enable CI mode (exits with code `2` if health score is below threshold) |
+
+> Passing `.` together with a GitHub URL returns a usage error instead of silently analyzing `.`.
 
 ---
 
@@ -195,19 +217,25 @@ The collected information is then processed to generate a structured analysis an
 
 # 📊 Reports
 
-After analysis, CodeScope generates an interactive HTML report containing the discovered information.
+After analysis, CodeScope generates both a machine-readable JSON report and an interactive HTML dashboard containing:
 
-The report is designed to provide a more useful representation of the repository than simple terminal statistics.
+* Repository structure & language breakdown (with color-coded bar and clickable filter chips)
+* File inventory with language badges & per-file detail views
+* Interactive dependency graph with dynamic per-language legend, edge direction legend (`#06b6d4` outbound, `#a855f7` inbound), search, zoom, and filtering
+* Dependency cycles & architectural issues
+* Complexity metrics & codebase statistics
+* High-contrast Health Score card with progress bar and confidence score
 
-It brings together:
+### Output Locations
 
-* Repository structure
-* File information
-* Dependency relationships
-* Dependency cycles
-* Complexity metrics
-* Codebase statistics
-* Health evaluation
+* **Default:** `./.codescope/report/` relative to the directory where you ran `codescope` (also mirrored to `./.codebase/` and `./.codebase/report/`).
+* **Custom (`--out` / `-o`):** writes `analysis.json`, `index.html`, and standalone `codescope-report.html` directly to the specified folder without mirroring to `./.codebase/`.
+* At the end of every run, CodeScope prints the exact **absolute paths** to the generated `HTML report` and `JSON report`.
+
+### Offline Viewing & Downloads
+
+* Generated `index.html` files embed the analysis JSON safely (with `</` escaped so embedded code snippets never break HTML parsing), so you can double-click them directly via `file://` with no local server required.
+* Use the **Download HTML** and **Download JSON** buttons in the dashboard sidebar to save a standalone `codescope-report.html` or `analysis.json` from the browser at any time.
 
 ---
 
@@ -256,8 +284,8 @@ JSON / Interactive HTML Reports (internal/report)
 | Language | Extensions | Parser | Extracted Constructs |
 |---|---|---|---|
 | Go | `.go` | Native Go stdlib (`go/parser`, `go/ast`, `go/token`) | Package, functions, methods, structs, interfaces, type aliases, constants, variables, imports, exports, complexity, locations, line metrics |
-| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | Pure-Go AST parser (zero CGO) | Functions, arrow functions, classes, methods, constants, variables, ESM/CommonJS imports & exports, complexity, locations, line metrics |
-| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | Pure-Go TypeScript AST parser (zero CGO) | All JS constructs plus interfaces, type aliases, enums, namespaces, visibility modifiers (`public`/`private`/`protected`) |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | Pure-Go AST parser (zero CGO, JSX-aware lexer) | Functions, arrow functions, classes, methods, constants, variables, ESM/CommonJS imports & exports, complexity, locations, line metrics |
+| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | Pure-Go TypeScript AST parser (zero CGO, TSX-aware lexer) | All JS constructs plus interfaces, type aliases, enums, namespaces, visibility modifiers (`public`/`private`/`protected`), JSX/TSX tags, fragments, generic JSX elements |
 | Python | `.py`, `.pyw` | Pure-Go indentation-aware parser (zero CGO) | Functions, `async def`, classes, methods, module/class variables & constants, imports (`import`, `from ... import ...`), `__all__` exports, visibility conventions, complexity, locations, line metrics |
 
 ### Language Adapter Interface & IR
@@ -267,6 +295,8 @@ Every language adapter implements `language.Analyzer` (`internal/language/langua
 - `Definitions() LanguageDefinition` — language ID, display name, extensions, filenames, parser type, and capability flags.
 - `Parse(ctx context.Context, source []byte) (*ParsedUnit, error)` — parses source code safely with context cancellation.
 - `Extract(ctx context.Context, parsed *ParsedUnit) (*ir.File, error)` — converts the parsed representation into the normalized IR (`internal/ir/models.go`).
+
+Adapters whose parsing depends on the file path/extension (such as the JS/TS adapters distinguishing `.jsx`/`.tsx` from `.js`/`.ts`) can optionally implement `language.PathAwareAnalyzer` (`ParseFile(ctx context.Context, path string, source []byte)`), which the orchestrator calls automatically when available.
 
 To add another language:
 
