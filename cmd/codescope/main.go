@@ -84,6 +84,7 @@ func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format
 		return "", "", false, "", "", err
 	}
 
+	format = strings.ToLower(strings.TrimSpace(*formatPtr))
 	if len(posArgs) > 1 {
 		return "", "", false, "", "", fmt.Errorf("expected at most one target, got %d (%s). Pass '.' for the current folder OR a GitHub repo, not both", len(posArgs), strings.Join(posArgs, ", "))
 	}
@@ -93,7 +94,14 @@ func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format
 		target = strings.TrimSpace(posArgs[0])
 	}
 
-	return target, *branchPtr, *ciPtr, *formatPtr, expandHomeDir(*outPtr), nil
+	// Check format flag validity
+	switch format {
+	case "html", "html-single", "json":
+	default:
+		return "", "", false, "", "", fmt.Errorf("unsupported format %q (expected html, html-single, or json)", format)
+	}
+
+	return target, *branchPtr, *ciPtr, format, expandHomeDir(*outPtr), nil
 }
 
 func expandHomeDir(path string) string {
@@ -304,15 +312,18 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 
 func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bool) {
 	fmt.Printf("\n--- Analysis Summary ---\n")
-	fmt.Printf("Files discovered : %d\n", output.Discovered)
-	fmt.Printf("Files analyzed   : %d\n", output.Analyzed)
-	fmt.Printf("Files skipped    : %d\n", len(output.Skipped))
-	fmt.Printf("Parse failures   : %d\n", len(output.Diagnostics))
-	fmt.Printf("Duration         : %s\n", output.Duration.Round(time.Millisecond))
+	fmt.Printf("Files discovered  : %d\n", output.Discovered)
+	fmt.Printf("Files supported   : %d\n", output.SupportedFiles)
+	fmt.Printf("Files analyzed    : %d\n", output.Analyzed)
+	fmt.Printf("Files unsupported : %d\n", output.UnsupportedFiles)
+	fmt.Printf("Files unknown     : %d\n", output.UnknownFiles)
+	fmt.Printf("Files skipped     : %d\n", len(output.Skipped))
+	fmt.Printf("Parse failures    : %d\n", len(output.Diagnostics))
+	fmt.Printf("Duration          : %s\n", output.Duration.Round(time.Millisecond))
 	if output.Partial {
-		fmt.Printf("Status           : partial (some files failed or run was interrupted)\n")
+		fmt.Printf("Status            : partial (some files failed, had warnings, or run was interrupted)\n")
 	} else {
-		fmt.Printf("Status           : complete\n")
+		fmt.Printf("Status            : complete\n")
 	}
 
 	if len(output.LanguagesDetected) > 0 {
@@ -325,7 +336,7 @@ func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bo
 		for _, lang := range langs {
 			parts = append(parts, fmt.Sprintf("%s (%d)", lang, output.LanguagesDetected[lang]))
 		}
-		fmt.Printf("Languages        : %s\n", strings.Join(parts, ", "))
+		fmt.Printf("Languages         : %s\n", strings.Join(parts, ", "))
 	}
 
 	if len(output.Diagnostics) > 0 {
@@ -335,7 +346,22 @@ func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bo
 			limit = 10
 		}
 		for _, d := range output.Diagnostics[:limit] {
-			fmt.Printf("  - [%s] %s: %s\n", d.Stage, d.Path, d.Message)
+			loc := ""
+			if d.Line > 0 {
+				loc = fmt.Sprintf(":%d", d.Line)
+				if d.Column > 0 {
+					loc += fmt.Sprintf(":%d", d.Column)
+				}
+			}
+			langTag := d.Language
+			if langTag == "" {
+				langTag = "unknown"
+			}
+			statusTag := d.Status
+			if statusTag == "" {
+				statusTag = d.Stage
+			}
+			fmt.Printf("  - [%s/%s] %s%s: %s\n", langTag, statusTag, d.Path, loc, d.Message)
 		}
 		if len(output.Diagnostics) > limit {
 			fmt.Printf("  ... and %d more\n", len(output.Diagnostics)-limit)
@@ -346,11 +372,11 @@ func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bo
 	if err != nil {
 		absOutDir = outputDir
 	}
-	fmt.Printf("HTML report      : %s\n", filepath.Join(absOutDir, "index.html"))
-	fmt.Printf("JSON report      : %s\n", filepath.Join(absOutDir, "analysis.json"))
+	fmt.Printf("HTML report       : %s\n", filepath.Join(absOutDir, "index.html"))
+	fmt.Printf("JSON report       : %s\n", filepath.Join(absOutDir, "analysis.json"))
 	if mirrored {
 		if absCodebase, err := filepath.Abs(filepath.Join(".", ".codebase", "index.html")); err == nil {
-			fmt.Printf("Mirror report    : %s\n", absCodebase)
+			fmt.Printf("Mirror report     : %s\n", absCodebase)
 		}
 	}
 }

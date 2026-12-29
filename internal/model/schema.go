@@ -10,25 +10,41 @@ const (
 )
 
 type AnalysisReport struct {
-	SchemaVersion string           `json:"schemaVersion"`
-	Tool          ToolMetadata     `json:"tool"`
-	Metadata      RepoMetadata     `json:"metadata"`
-	Source        SourceMetadata   `json:"source"`
-	Languages     map[string]Lang  `json:"languages"`
-	Files         []FileNode       `json:"files"`
-	Graph         DependencyGraph  `json:"graph"`
-	Issues        []Issue          `json:"issues"`
-	Health        HealthScore      `json:"health"`
-	Partial       bool             `json:"partial,omitempty"`
-	Diagnostics   []FileDiagnostic `json:"diagnostics,omitempty"`
-	SkippedFiles  int              `json:"skippedFiles,omitempty"`
+	SchemaVersion     string           `json:"schemaVersion"`
+	Tool              ToolMetadata     `json:"tool"`
+	Metadata          RepoMetadata     `json:"metadata"`
+	Source            SourceMetadata   `json:"source"`
+	Languages         map[string]Lang  `json:"languages"`
+	LanguagesDetected map[string]int   `json:"languagesDetected,omitempty"`
+	Files             []FileNode       `json:"files"`
+	Graph             DependencyGraph  `json:"graph"`
+	Issues            []Issue          `json:"issues"`
+	Health            HealthScore      `json:"health"`
+	Partial           bool             `json:"partial,omitempty"`
+	Diagnostics       []FileDiagnostic `json:"diagnostics,omitempty"`
+	Skipped           []SkippedFile    `json:"skipped,omitempty"`
+	SkippedFiles      int              `json:"skippedFiles,omitempty"`
+	SupportedFiles    int              `json:"supportedFiles,omitempty"`
+	UnsupportedFiles  int              `json:"unsupportedFiles,omitempty"`
+	UnknownFiles      int              `json:"unknownFiles,omitempty"`
 }
 
 type FileDiagnostic struct {
 	Path     string `json:"path"`
 	Language string `json:"language,omitempty"`
 	Stage    string `json:"stage"`
+	Category string `json:"category,omitempty"`
+	Status   string `json:"status,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	Column   int    `json:"column,omitempty"`
 	Message  string `json:"message"`
+}
+
+type SkippedFile struct {
+	Path     string `json:"path"`
+	Language string `json:"language,omitempty"`
+	Category string `json:"category,omitempty"`
+	Reason   string `json:"reason"`
 }
 
 type ToolMetadata struct {
@@ -54,7 +70,17 @@ type SourceMetadata struct {
 }
 
 type Lang struct {
-	Percentage float64 `json:"percentage"`
-	Lines      int     `json:"lines"`
-	Files      int     `json:"files"`
+	Percentage  float64 `json:"percentage"`
+	Lines       int     `json:"lines"`
+	Files       int     `json:"files"`
+	Functions   int     `json:"functions,omitempty"`
+	Methods     int     `json:"methods,omitempty"`
+	Classes     int     `json:"classes,omitempty"`
+	Structs     int     `json:"structs,omitempty"`
+	Interfaces  int     `json:"interfaces,omitempty"`
+	Enums       int     `json:"enums,omitempty"`
+	TypeAliases int     `json:"typeAliases,omitempty"`
+	Imports     int     `json:"imports,omitempty"`
+	Exports     int     `json:"exports,omitempty"`
+	Complexity  int     `json:"complexity,omitempty"`
 }

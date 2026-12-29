@@ -10,6 +10,15 @@ type FileNode struct {
 	BlankLines   int      `json:"blankLines"`
 	Complexity   int      `json:"complexity"`
 	Functions    []Symbol `json:"functions"`
+	Classes      []Symbol `json:"classes,omitempty"`
+	Structs      []Symbol `json:"structs,omitempty"`
+	Interfaces   []Symbol `json:"interfaces,omitempty"`
+	Enums        []Symbol `json:"enums,omitempty"`
+	TypeAliases  []Symbol `json:"typeAliases,omitempty"`
+	Imports      int      `json:"imports,omitempty"`
+	Exports      int      `json:"exports,omitempty"`
+	Partial      bool     `json:"partial,omitempty"`
+	Diagnostics  []string `json:"diagnostics,omitempty"`
 }
 
 type Symbol struct {

@@ -52,3 +52,57 @@ func CountLines(source []byte, lineComment, blockStart, blockEnd string) LineMet
 
 	return metrics
 }
+
+// CountPythonLines computes Python line metrics, recognizing '#' line comments
+// as well as both """ and ''' multiline docstring blocks without being confused
+// by triple-quote sequences embedded inside regular strings.
+func CountPythonLines(source []byte) LineMetrics {
+	if len(source) == 0 {
+		return LineMetrics{}
+	}
+
+	normalized := strings.ReplaceAll(string(source), "\r\n", "\n")
+	normalized = strings.ReplaceAll(normalized, "\r", "\n")
+	normalized = strings.TrimSuffix(normalized, "\n")
+	lines := strings.Split(normalized, "\n")
+
+	var metrics LineMetrics
+	metrics.Total = len(lines)
+	inTriple := byte(0)
+
+	for _, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			metrics.Blank++
+			continue
+		}
+
+		if inTriple != 0 {
+			metrics.Comment++
+			delim := string([]byte{inTriple, inTriple, inTriple})
+			if strings.Contains(trimmed, delim) {
+				inTriple = 0
+			}
+			continue
+		}
+
+		if strings.HasPrefix(trimmed, "#") {
+			metrics.Comment++
+			continue
+		}
+
+		if strings.HasPrefix(trimmed, `"""`) || strings.HasPrefix(trimmed, `'''`) {
+			q := trimmed[0]
+			delim := string([]byte{q, q, q})
+			metrics.Comment++
+			if !strings.Contains(trimmed[3:], delim) {
+				inTriple = q
+			}
+			continue
+		}
+
+		metrics.Code++
+	}
+
+	return metrics
+}

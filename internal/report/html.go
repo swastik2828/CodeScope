@@ -450,11 +450,13 @@ func getHTMLTemplate(dataInjectionScript string) string {
         
         <div id="overview" class="view-section active">
             <h2 class="gradient-text">Repository Architecture Overview</h2>
+            <div id="partial-banner" style="display:none; margin-bottom:1.25rem; padding:0.85rem 1.1rem; border-radius:10px; border:1px solid rgba(245,158,11,0.55); background:rgba(245,158,11,0.12); color:#fbbf24; font-size:0.9rem;"></div>
             <div class="dashboard-grid" id="dashboard-stats"></div>
 
             <div class="glass-panel" id="language-breakdown-panel" style="margin-bottom: 1.5rem;">
                 <h3 style="margin-top: 0; color: var(--theme-accent)">Languages Breakdown</h3>
                 <div id="language-breakdown"></div>
+                <div id="language-stats-table" style="margin-top: 1rem; overflow-x: auto;"></div>
             </div>
             
             <div class="glass-panel">
@@ -521,6 +523,8 @@ func getHTMLTemplate(dataInjectionScript string) string {
                 <h3 style="color:var(--theme-accent); margin-top:1rem;">Declared Functions & Methods</h3>
                 <div id="detail-functions" style="margin-bottom:1.5rem;"></div>
 
+                <div id="detail-structures" style="margin-bottom:1.5rem;"></div>
+
                 <div class="detail-grid">
                     <div>
                         <h3 style="color:var(--neon-cyan)">Outbound Connected Files (Imports)</h3>
@@ -535,8 +539,16 @@ func getHTMLTemplate(dataInjectionScript string) string {
         </div>
         
         <div id="issues" class="view-section">
-            <h2 class="gradient-text">Detected Architectural Issues</h2>
-            <div class="glass-panel" id="issues-list"></div>
+            <h2 class="gradient-text">Detected Architectural Issues & Diagnostics</h2>
+            <div class="glass-panel" id="issues-list" style="margin-bottom: 1.5rem;"></div>
+            <div class="glass-panel" id="diagnostics-panel" style="margin-bottom: 1.5rem; display:none;">
+                <h3 style="margin-top:0; color:#fbbf24;">Parsing & Analysis Diagnostics</h3>
+                <div id="diagnostics-list"></div>
+            </div>
+            <div class="glass-panel" id="skipped-panel" style="display:none;">
+                <h3 style="margin-top:0; color:var(--text-secondary);">Skipped & Unsupported Files</h3>
+                <div id="skipped-list" style="overflow-x:auto;"></div>
+            </div>
         </div>
     </div>
 
@@ -709,6 +721,7 @@ func getHTMLTemplate(dataInjectionScript string) string {
             renderFiles();
             renderEdgesTable();
             renderIssues();
+            renderDiagnosticsAndSkipped();
             initLangFilter(langStats);
             renderGraphLegend(langStats);
             initVisualGraph();
@@ -755,6 +768,7 @@ func getHTMLTemplate(dataInjectionScript string) string {
 
         function renderOverview(langStats) {
             const stats = document.getElementById('dashboard-stats');
+            const banner = document.getElementById('partial-banner');
             const meta = globalData.metadata || {};
             const health = globalData.health || {};
             const rawScore = (typeof health.overall === 'number' && !Number.isNaN(health.overall)) ? health.overall : 0;
@@ -762,6 +776,20 @@ func getHTMLTemplate(dataInjectionScript string) string {
             const scoreColor = score >= 80 ? '#10b981' : (score >= 50 ? '#f59e0b' : '#f43f5e');
             const scoreLabel = score >= 80 ? 'Healthy' : (score >= 50 ? 'Needs Attention' : 'Critical');
             const confidence = (typeof health.confidence === 'number' && !Number.isNaN(health.confidence)) ? health.confidence : null;
+            const diags = globalData.diagnostics || [];
+            const skippedCount = typeof globalData.skippedFiles === 'number' ? globalData.skippedFiles : (globalData.skipped ? globalData.skipped.length : 0);
+            const supportedCount = typeof globalData.supportedFiles === 'number' ? globalData.supportedFiles : (globalData.files ? globalData.files.length : 0);
+            const unsupportedCount = typeof globalData.unsupportedFiles === 'number' ? globalData.unsupportedFiles : 0;
+            const analyzedCount = globalData.files ? globalData.files.length : 0;
+
+            if (banner) {
+                if (globalData.partial || diags.length > 0) {
+                    banner.style.display = 'block';
+                    banner.innerHTML = '⚠️ <strong>Partial analysis:</strong> ' + diags.length + ' diagnostic' + (diags.length === 1 ? '' : 's') + ' recorded. Valid files were analyzed successfully. Open <strong>Issues &amp; Risk</strong> for details.';
+                } else {
+                    banner.style.display = 'none';
+                }
+            }
             
             stats.innerHTML = 
                 '<div class="glass-panel stat-card" style="border-color:' + hexToRgba(scoreColor, 0.45) + ';">' +
@@ -773,19 +801,24 @@ func getHTMLTemplate(dataInjectionScript string) string {
                 '<div class="glass-panel stat-card">' +
                     '<h3>Repository Target</h3>' +
                     '<p class="value" style="font-size:1.4rem; word-break:break-all;">' + escapeHtml(meta.name || 'Local') + '</p>' +
+                    '<div style="margin-top:0.4rem; font-size:0.78rem; color:var(--text-secondary);">Status: <strong style="color:' + (globalData.partial ? '#fbbf24' : '#10b981') + ';">' + (globalData.partial ? 'Partial' : 'Complete') + '</strong></div>' +
                 '</div>' +
                 '<div class="glass-panel stat-card">' +
-                    '<h3>Total Files</h3>' +
-                    '<p class="value">' + (globalData.files ? globalData.files.length : 0) + '</p>' +
+                    '<h3>Files Analyzed</h3>' +
+                    '<p class="value">' + analyzedCount + '</p>' +
+                    '<div style="margin-top:0.4rem; font-size:0.78rem; color:var(--text-secondary);">Supported: ' + supportedCount + ' • Unsupported: ' + unsupportedCount + ' • Skipped: ' + skippedCount + '</div>' +
                 '</div>' +
                 '<div class="glass-panel stat-card">' +
                     '<h3>File Connections</h3>' +
                     '<p class="value">' + (globalData.graph && globalData.graph.edges ? globalData.graph.edges.length : 0) + '</p>' +
+                    '<div style="margin-top:0.4rem; font-size:0.78rem; color:var(--text-secondary);">Diagnostics: ' + diags.length + '</div>' +
                 '</div>';
 
             const breakdownEl = document.getElementById('language-breakdown');
+            const statsTableEl = document.getElementById('language-stats-table');
             if (!langStats || langStats.length === 0) {
                 breakdownEl.innerHTML = '<p style="color:var(--text-secondary); margin:0;">No analyzed language files found.</p>';
+                if (statsTableEl) statsTableEl.innerHTML = '';
                 return;
             }
 
@@ -812,6 +845,25 @@ func getHTMLTemplate(dataInjectionScript string) string {
                     toggleArchView('graph');
                 });
             });
+
+            if (statsTableEl && globalData.languages) {
+                const rows = langStats.map(item => {
+                    const metaLang = globalData.languages[item.name] || {};
+                    const typesCount = (metaLang.interfaces || 0) + (metaLang.enums || 0) + (metaLang.typeAliases || 0);
+                    const structClassCount = (metaLang.classes || 0) + (metaLang.structs || 0);
+                    return '<tr>' +
+                        '<td>' + langBadgeHtml(item.name) + '</td>' +
+                        '<td>' + item.files + '</td>' +
+                        '<td>' + item.lines + '</td>' +
+                        '<td>' + ((metaLang.functions || 0) + (metaLang.methods || 0)) + '</td>' +
+                        '<td>' + structClassCount + '</td>' +
+                        '<td>' + typesCount + '</td>' +
+                        '<td>' + (metaLang.imports || 0) + '</td>' +
+                        '<td>' + (metaLang.complexity || 0) + '</td>' +
+                    '</tr>';
+                }).join('');
+                statsTableEl.innerHTML = '<table><thead><tr><th>Language</th><th>Files</th><th>LOC</th><th>Funcs/Methods</th><th>Classes/Structs</th><th>Types/Ifaces/Enums</th><th>Imports</th><th>Complexity</th></tr></thead><tbody>' + rows + '</tbody></table>';
+            }
         }
 
         function renderFiles() {
@@ -885,6 +937,23 @@ func getHTMLTemplate(dataInjectionScript string) string {
                 ).join('') + '</div>' :
                 '<p style="color:var(--text-secondary)">No functions extracted.</p>';
 
+            const structsEl = document.getElementById('detail-structures');
+            if (structsEl) {
+                const groups = [
+                    { label: 'Classes', items: file.classes || [] },
+                    { label: 'Structs', items: file.structs || [] },
+                    { label: 'Interfaces', items: file.interfaces || [] },
+                    { label: 'Enums', items: file.enums || [] },
+                    { label: 'Type Aliases', items: file.typeAliases || [] },
+                ].filter(g => g.items.length > 0);
+                structsEl.innerHTML = groups.map(g =>
+                    '<h3 style="color:var(--theme-accent); margin-top:1rem;">' + g.label + '</h3>' +
+                    '<div style="display:flex; flex-wrap:wrap; gap:0.5rem;">' +
+                    g.items.map(s => '<span class="badge">' + escapeHtml(s.name) + '</span>').join('') +
+                    '</div>'
+                ).join('');
+            }
+
             const rawEdges = globalData.graph && globalData.graph.edges ? globalData.graph.edges : [];
             const imports = rawEdges.filter(e => e.from === path);
             const dependents = rawEdges.filter(e => e.to === path);
@@ -924,6 +993,52 @@ func getHTMLTemplate(dataInjectionScript string) string {
                     '<p style="margin:0; font-size:0.9rem;">' + escapeHtml(i.description) + '</p>' +
                 '</div>'
             ).join('');
+        }
+
+        function renderDiagnosticsAndSkipped() {
+            const diagPanel = document.getElementById('diagnostics-panel');
+            const diagList = document.getElementById('diagnostics-list');
+            const diags = globalData.diagnostics || [];
+            if (diagPanel && diagList) {
+                if (diags.length === 0) {
+                    diagPanel.style.display = 'none';
+                } else {
+                    diagPanel.style.display = 'block';
+                    diagList.innerHTML = diags.map(d => {
+                        const loc = d.line ? (':' + d.line + (d.column ? (':' + d.column) : '')) : '';
+                        const status = d.status || d.stage || 'error';
+                        const badgeColor = status === 'partial' ? '#fbbf24' : '#f43f5e';
+                        return '<div style="border-left: 4px solid ' + badgeColor + '; padding: 0.75rem 1rem; margin-bottom: 0.65rem; background:rgba(0,0,0,0.2); border-radius:0 6px 6px 0;">' +
+                            '<div style="font-size:0.85rem; margin-bottom:0.25rem;">' +
+                                langBadgeHtml(d.language || 'Unknown') + ' ' +
+                                '<span class="badge" style="color:' + badgeColor + '; border-color:' + hexToRgba(badgeColor, 0.45) + ';">' + escapeHtml(d.category || d.stage || 'diagnostic') + ' • ' + escapeHtml(status) + '</span> ' +
+                                '<span style="font-family:monospace; color:var(--text-primary);">' + escapeHtml(d.path + loc) + '</span>' +
+                            '</div>' +
+                            '<div style="font-size:0.82rem; color:var(--text-secondary);">' + escapeHtml(d.message) + '</div>' +
+                        '</div>';
+                    }).join('');
+                }
+            }
+
+            const skippedPanel = document.getElementById('skipped-panel');
+            const skippedList = document.getElementById('skipped-list');
+            const skipped = globalData.skipped || [];
+            if (skippedPanel && skippedList) {
+                if (skipped.length === 0) {
+                    skippedPanel.style.display = 'none';
+                } else {
+                    skippedPanel.style.display = 'block';
+                    const rows = skipped.map(s =>
+                        '<tr>' +
+                            '<td style="font-family:monospace;">' + escapeHtml(s.path) + '</td>' +
+                            '<td>' + langBadgeHtml(s.language || 'Unknown') + '</td>' +
+                            '<td><span class="badge">' + escapeHtml(s.category || 'skipped') + '</span></td>' +
+                            '<td style="color:var(--text-secondary);">' + escapeHtml(s.reason) + '</td>' +
+                        '</tr>'
+                    ).join('');
+                    skippedList.innerHTML = '<table><thead><tr><th>File Path</th><th>Detected Language</th><th>Category</th><th>Reason</th></tr></thead><tbody>' + rows + '</tbody></table>';
+                }
+            }
         }
 
         function initLangFilter(langStats) {

@@ -42,6 +42,12 @@ func TestHTMLTemplateSupportsMultiLanguageThemesAndLegend(t *testing.T) {
 		"background-clip: text;",
 		"function downloadHTMLReport(",
 		"function downloadJSONReport(",
+		"id=\"partial-banner\"",
+		"id=\"language-stats-table\"",
+		"id=\"diagnostics-panel\"",
+		"id=\"skipped-panel\"",
+		"id=\"detail-structures\"",
+		"function renderDiagnosticsAndSkipped(",
 	}
 	for _, s := range required {
 		if !strings.Contains(html, s) {

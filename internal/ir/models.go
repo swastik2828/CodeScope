@@ -65,6 +65,7 @@ const (
 type Import struct {
 	Source   string     `json:"source"`
 	Alias    string     `json:"alias,omitempty"`
+	Names    []string   `json:"names,omitempty"`
 	Kind     ImportKind `json:"kind"`
 	Resolved bool       `json:"resolved,omitempty"`
 	Location Location   `json:"location"`
@@ -98,4 +99,6 @@ type File struct {
 	Exports      []Export     `json:"exports,omitempty"`
 	Dependencies []Dependency `json:"dependencies,omitempty"`
 	Complexity   int          `json:"complexity,omitempty"`
+	Partial      bool         `json:"partial,omitempty"`
+	Diagnostics  []string     `json:"diagnostics,omitempty"`
 }

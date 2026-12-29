@@ -145,3 +145,101 @@ func TestPythonAnalyzerEmptyInvalidAndCancelled(t *testing.T) {
 		t.Fatal("expected context cancellation error")
 	}
 }
+
+func TestPythonModernSyntaxAndEdgeCases(t *testing.T) {
+	src := `'''Single-quote docstring.
+Second line of docstring.
+'''
+from . import helper, utils
+from ..pkg import core as pkg_core
+
+MARKER = "'''"
+double = lambda x: x * 2 if x > 0 else 0
+
+def one_liner(): return "if a or b for c in d"
+
+def first[T](items: list[T]) -> T:
+    with open("f") as fh:
+        try:
+            vals = [x for x in items if x]
+            return vals[0]
+        except IndexError:
+            return fh.read()
+
+class Empty: pass
+
+class Outer[T]:
+    class Inner:
+        def method(self):
+            return 1
+
+    def outer_fn(self, val):
+        def nested(x):
+            return x + 1
+        return nested(val)
+`
+	a := NewPyAnalyzer()
+	ctx := context.Background()
+
+	unit, err := a.Parse(ctx, []byte(src))
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	unit.Path = "pkg/modern.py"
+
+	file, err := a.Extract(ctx, unit)
+	if err != nil {
+		t.Fatalf("Extract failed: %v", err)
+	}
+
+	if file.Lines.Comment < 3 {
+		t.Errorf("expected single-quote triple docstring lines counted as comments, got %+v", file.Lines)
+	}
+	if len(file.Imports) != 2 {
+		t.Fatalf("got %d imports (%+v); want 2", len(file.Imports), file.Imports)
+	}
+	if len(file.Imports[0].Names) != 2 || file.Imports[0].Names[0] != "helper" || file.Imports[0].Names[1] != "utils" {
+		t.Errorf("expected relative import names [helper utils], got %+v", file.Imports[0].Names)
+	}
+	if len(file.Imports[1].Names) != 1 || file.Imports[1].Names[0] != "core" {
+		t.Errorf("expected parent relative import name [core], got %+v", file.Imports[1].Names)
+	}
+
+	got := map[string]ir.Symbol{}
+	for _, s := range file.Symbols {
+		got[s.Name] = s
+	}
+
+	want := map[string]ir.SymbolKind{
+		"MARKER":    ir.KindConstant,
+		"double":    ir.KindFunction,
+		"one_liner": ir.KindFunction,
+		"first":     ir.KindFunction,
+		"Empty":     ir.KindClass,
+		"Outer":     ir.KindClass,
+		"Inner":     ir.KindClass,
+		"method":    ir.KindMethod,
+		"outer_fn":  ir.KindMethod,
+		"nested":    ir.KindFunction,
+	}
+	for name, kind := range want {
+		sym, ok := got[name]
+		if !ok {
+			t.Errorf("missing symbol %q (got: %+v)", name, file.Symbols)
+			continue
+		}
+		if sym.Kind != kind {
+			t.Errorf("symbol %q kind = %s; want %s", name, sym.Kind, kind)
+		}
+	}
+
+	if got["one_liner"].Complexity != 1 {
+		t.Errorf("one_liner complexity = %d; want 1 (keywords inside string literal must be ignored)", got["one_liner"].Complexity)
+	}
+	if got["double"].Complexity != 2 {
+		t.Errorf("double lambda complexity = %d; want 2", got["double"].Complexity)
+	}
+	if got["Inner"].Parent != "Outer" || got["method"].Parent != "Inner" || got["nested"].Parent != "outer_fn" {
+		t.Errorf("unexpected nested parents: Inner=%q method=%q nested=%q", got["Inner"].Parent, got["method"].Parent, got["nested"].Parent)
+	}
+}

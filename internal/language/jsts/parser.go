@@ -280,8 +280,12 @@ func tokenize(ctx context.Context, src []byte, isJSX bool) ([]token, error) {
 	}
 
 	// scanTemplate consumes a template literal starting at '`', properly skipping
-	// nested strings, comments, and backticks inside `${...}` expressions.
-	scanTemplate := func() error {
+	// nested strings, comments, and recursively nested backticks inside `${...}` expressions.
+	var scanTemplate func(depth int) error
+	scanTemplate = func(depth int) error {
+		if depth > maxNestingDepth {
+			return fmt.Errorf("template nesting exceeds maximum depth %d at %d:%d", maxNestingDepth, line, col)
+		}
 		startLine, startCol := line, col
 		advance() // consume opening '`'
 		braceDepth := 0
@@ -351,37 +355,12 @@ func tokenize(ctx context.Context, src []byte, isJSX bool) ([]token, error) {
 				continue
 			}
 			if c == '`' {
-				// Nested template literal inside `${...}`.
-				advance()
-				nested := 0
-				for i < n {
-					if s[i] == '\\' {
-						advance()
-						if i < n {
-							advance()
-						}
-						continue
-					}
-					if s[i] == '$' && peekByte(1) == '{' {
-						advance()
-						advance()
-						nested++
-						continue
-					}
-					if nested > 0 {
-						if s[i] == '{' {
-							nested++
-						} else if s[i] == '}' {
-							nested--
-						}
-						advance()
-						continue
-					}
-					if s[i] == '`' {
-						advance()
-						break
-					}
-					advance()
+				if err := scanTemplate(depth + 1); err != nil {
+					return err
+				}
+				// Drop the inner nested tokTemplate token so outer emits one token.
+				if len(tokens) > 0 && tokens[len(tokens)-1].kind == tokTemplate {
+					tokens = tokens[:len(tokens)-1]
 				}
 				continue
 			}
@@ -679,9 +658,9 @@ func tokenize(ctx context.Context, src []byte, isJSX bool) ([]token, error) {
 			continue
 		}
 
-		// Template literal (`...`). Handles escapes and nested ${...}.
+		// Template literal (`...`). Handles escapes and recursively nested ${...}.
 		if ch == '`' {
-			if err := scanTemplate(); err != nil {
+			if err := scanTemplate(0); err != nil {
 				return nil, err
 			}
 			continue
@@ -917,6 +896,7 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 		}
 
 		exported := defaultExport
+		isDefaultExport := false
 		if tok.kind == tokIdent && tok.value == "export" {
 			exported = true
 			i++
@@ -925,6 +905,7 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 			}
 			// Handle `export default ...`
 			if p.tokens[i].kind == tokIdent && p.tokens[i].value == "default" {
+				isDefaultExport = true
 				i++
 				if i >= end {
 					break
@@ -934,7 +915,7 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 			if p.tokens[i].kind == tokIdent && p.tokens[i].value == "type" && i+1 < end && p.tokens[i+1].kind == tokPunct && p.tokens[i+1].value == "{" {
 				i++
 			}
-			if p.tokens[i].kind == tokPunct && p.tokens[i].value == "{" {
+			if !isDefaultExport && p.tokens[i].kind == tokPunct && p.tokens[i].value == "{" {
 				closeIdx := p.matchBlock(i, end)
 				if closeIdx < 0 {
 					return fmt.Errorf("unclosed export list at %d:%d", p.tokens[i].line, p.tokens[i].col)
@@ -943,17 +924,32 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 				// Re-export: `export { ... } from 'mod'`
 				if nextIdx+1 < end && p.tokens[nextIdx].kind == tokIdent && p.tokens[nextIdx].value == "from" && p.tokens[nextIdx+1].kind == tokString {
 					impTok := p.tokens[nextIdx+1]
-					p.addImport(impTok.value, "", tok.line, tok.col, impTok.endLine, impTok.endCol)
+					var names []string
+					for j := i + 1; j < closeIdx; j++ {
+						if p.tokens[j].kind == tokIdent && p.tokens[j].value != "as" && p.tokens[j].value != "type" {
+							names = append(names, p.tokens[j].value)
+							if j+2 < closeIdx && p.tokens[j+1].kind == tokIdent && p.tokens[j+1].value == "as" {
+								j += 2
+							}
+						}
+					}
+					p.addImportWithNames(impTok.value, "", names, tok.line, tok.col, impTok.endLine, impTok.endCol)
 					nextIdx += 2
 				}
-				// Record exported names.
+				// Record exported names, linking to local symbol ID when defined.
 				for j := i + 1; j < closeIdx; j++ {
 					if p.tokens[j].kind == tokIdent && p.tokens[j].value != "as" && p.tokens[j].value != "type" {
-						name := p.tokens[j].value
-						p.addExport(name, "export:"+name, p.tokens[j].line, p.tokens[j].col, p.tokens[j].endLine, p.tokens[j].endCol)
-						if j+2 < closeIdx && p.tokens[j+1].kind == tokIdent && p.tokens[j+1].value == "as" {
+						localName := p.tokens[j].value
+						exportName := localName
+						if j+2 < closeIdx && p.tokens[j+1].kind == tokIdent && p.tokens[j+1].value == "as" && p.tokens[j+2].kind == tokIdent {
+							exportName = p.tokens[j+2].value
 							j += 2
 						}
+						symID := p.findLocalSymbolID(parent, localName)
+						if symID == "" {
+							symID = "export:" + exportName
+						}
+						p.addExport(exportName, symID, tok.line, tok.col, p.tokens[j].endLine, p.tokens[j].endCol)
 					}
 				}
 				i = nextIdx
@@ -971,6 +967,32 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 					impTok := p.tokens[j+1]
 					p.addImport(impTok.value, alias, tok.line, tok.col, impTok.endLine, impTok.endCol)
 					i = j + 2
+					continue
+				}
+			}
+			// Handle `export default () => ...` / `export default async () => ...`
+			if isDefaultExport {
+				stmtEnd := p.findStatementEnd(i, end)
+				if fnBodyStart, fnBodyEnd, isFn := p.detectFunctionExpr(i, stmtEnd); isFn {
+					complexity := 1
+					if fnBodyStart >= 0 && fnBodyEnd > fnBodyStart {
+						complexity = p.computeComplexity(fnBodyStart, fnBodyEnd)
+					}
+					p.res.Complexity += complexity
+					endTok := p.tokens[stmtEnd-1]
+					id := scopedID(ir.KindFunction, parent, "default")
+					p.addSymbol(ir.Symbol{
+						ID:         id,
+						Name:       "default",
+						Kind:       ir.KindFunction,
+						Visibility: ir.VisibilityPublic,
+						Parent:     parent,
+						Exported:   true,
+						Location:   ir.Location{StartLine: tok.line, StartColumn: tok.col, EndLine: endTok.endLine, EndColumn: endTok.endCol},
+						Complexity: complexity,
+					})
+					p.addExport("default", id, tok.line, tok.col, endTok.endLine, endTok.endCol)
+					i = stmtEnd
 					continue
 				}
 			}
@@ -1071,6 +1093,15 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 				}
 				i = next
 				continue
+			case "module":
+				if i+2 < end && (p.tokens[i+1].kind == tokIdent || p.tokens[i+1].kind == tokString) && p.tokens[i+2].kind == tokPunct && p.tokens[i+2].value == "{" {
+					next, err := p.parseTSNamespace(i, end, parent, exported)
+					if err != nil {
+						return err
+					}
+					i = next
+					continue
+				}
 			case "type":
 				if i+1 < end && p.tokens[i+1].kind == tokIdent {
 					nameTok := p.tokens[i+1]
@@ -1133,6 +1164,30 @@ func (p *parser) parseTopLevel(start, end int, parent string, defaultExport bool
 			}
 		}
 
+		// Skip non-declaration blocks at top level (e.g., if/try/for bodies)
+		// so block-scoped variables are not falsely promoted to module-level symbols.
+		if tok.kind == tokPunct && tok.value == "{" {
+			if closeIdx := p.matchBlock(i, end); closeIdx >= 0 {
+				i = closeIdx + 1
+				continue
+			}
+		}
+
+		// Record `export default <expr>` when not handled by function/class/declaration rules.
+		if isDefaultExport && (tok.kind == tokIdent || tok.kind == tokPunct) {
+			stmtEnd := p.findStatementEnd(i, end)
+			endTok := p.tokens[stmtEnd-1]
+			symID := "export:default"
+			if tok.kind == tokIdent {
+				if localID := p.findLocalSymbolID(parent, tok.value); localID != "" {
+					symID = localID
+				}
+			}
+			p.addExport("default", symID, tok.line, tok.col, endTok.endLine, endTok.endCol)
+			i = stmtEnd
+			continue
+		}
+
 		i++
 	}
 	return nil
@@ -1154,6 +1209,7 @@ func (p *parser) parseImport(start, end int) (int, error) {
 	}
 
 	alias := ""
+	var names []string
 	// Side-effect import: `import 'mod'`
 	if i < end && p.tokens[i].kind == tokString {
 		srcTok := p.tokens[i]
@@ -1162,19 +1218,35 @@ func (p *parser) parseImport(start, end int) (int, error) {
 	}
 
 	// Scan until `from 'source'` or statement end.
+	inBraces := false
 	for i < end {
 		cur := p.tokens[i]
 		if cur.kind == tokPunct && cur.value == ";" {
 			return i + 1, nil
+		}
+		if cur.kind == tokPunct && cur.value == "{" {
+			inBraces = true
+			i++
+			continue
+		}
+		if cur.kind == tokPunct && cur.value == "}" {
+			inBraces = false
+			i++
+			continue
 		}
 		if cur.kind == tokIdent && cur.value == "as" && i+1 < end && p.tokens[i+1].kind == tokIdent {
 			alias = p.tokens[i+1].value
 			i += 2
 			continue
 		}
+		if inBraces && cur.kind == tokIdent && cur.value != "type" && cur.value != "as" {
+			names = append(names, cur.value)
+			i++
+			continue
+		}
 		if cur.kind == tokIdent && cur.value == "from" && i+1 < end && p.tokens[i+1].kind == tokString {
 			srcTok := p.tokens[i+1]
-			p.addImport(srcTok.value, alias, tok.line, tok.col, srcTok.endLine, srcTok.endCol)
+			p.addImportWithNames(srcTok.value, alias, names, tok.line, tok.col, srcTok.endLine, srcTok.endCol)
 			return i + 2, nil
 		}
 		// New line starting a different declaration keyword without `from`.
@@ -1229,24 +1301,10 @@ func (p *parser) parseFunction(startTokIdx, fnTokIdx, end int, parent string, ex
 	}
 	i = closeParen + 1
 
-	// Skip TS return type annotation until `{` or `;`.
-	bodyStart := -1
-	for i < end {
-		if p.tokens[i].kind == tokPunct && p.tokens[i].value == "{" {
-			bodyStart = i
-			break
-		}
-		if p.tokens[i].kind == tokPunct && p.tokens[i].value == ";" {
-			break
-		}
-		// Overload signature without semicolon: next line starts a new declaration.
-		if p.tokens[i].line > p.tokens[closeParen].endLine && p.tokens[i].kind == tokIdent {
-			if isDeclStart(p.tokens[i].value) {
-				break
-			}
-		}
-		i++
-	}
+	// Skip TS return type annotation (including object return types like `: { a: string }`)
+	// until the real function body `{` or `;`.
+	bodyStart, afterSig := p.findFunctionBodyStart(i, end, p.tokens[closeParen].endLine)
+	i = afterSig
 
 	endTok := p.tokens[closeParen]
 	nextIdx := i
@@ -1280,6 +1338,9 @@ func (p *parser) parseFunction(startTokIdx, fnTokIdx, end int, parent string, ex
 	if exported {
 		p.addExport(name, id, startTok.line, startTok.col, endTok.endLine, endTok.endCol)
 	}
+	if bodyStart >= 0 && nextIdx-1 > bodyStart+1 {
+		p.extractNestedFunctions(bodyStart+1, nextIdx-1, name)
+	}
 	return nextIdx, nil
 }
 
@@ -1292,9 +1353,22 @@ func (p *parser) parseClass(startTokIdx, classTokIdx, end int, parent string, ex
 		i++
 	}
 
+	// Skip generic parameters `<T extends { id: string }>` before scanning for class body `{`.
+	if i < end && p.tokens[i].kind == tokPunct && p.tokens[i].value == "<" {
+		if cg := p.matchBlock(i, end); cg >= 0 {
+			i = cg + 1
+		}
+	}
+
 	// Scan to class opening `{`.
 	bodyStart := -1
 	for i < end {
+		if p.tokens[i].kind == tokPunct && p.tokens[i].value == "<" {
+			if cg := p.matchBlock(i, end); cg >= 0 {
+				i = cg + 1
+				continue
+			}
+		}
 		if p.tokens[i].kind == tokPunct && p.tokens[i].value == "{" {
 			bodyStart = i
 			break
@@ -1401,25 +1475,11 @@ func (p *parser) parseClassMembers(start, end int, className string) {
 					k = cg + 1
 				}
 			}
-			// Method declaration: `name(...) { ... }` (or abstract method ending with `;`).
+			// Method declaration: `name(...) [: ReturnType] { ... }` (or abstract method ending with `;`).
 			if k < end && p.tokens[k].kind == tokPunct && p.tokens[k].value == "(" {
 				cp := p.matchBlock(k, end)
 				if cp >= 0 {
-					m := cp + 1
-					bodyStart := -1
-					for m < end {
-						if p.tokens[m].kind == tokPunct && p.tokens[m].value == "{" {
-							bodyStart = m
-							break
-						}
-						if p.tokens[m].kind == tokPunct && p.tokens[m].value == ";" {
-							break
-						}
-						if p.tokens[m].line > p.tokens[cp].endLine && p.tokens[m].kind == tokIdent && isDeclStart(p.tokens[m].value) {
-							break
-						}
-						m++
-					}
+					bodyStart, m := p.findFunctionBodyStart(cp+1, end, p.tokens[cp].endLine)
 					endTok := p.tokens[cp]
 					complexity := 1
 					nextIdx := m
@@ -1450,6 +1510,41 @@ func (p *parser) parseClassMembers(start, end int, className string) {
 					continue
 				}
 			}
+			// Arrow-function / function-expression class field: `handler = async (x) => { ... }`
+			eqIdx := -1
+			for m := k; m < end; m++ {
+				if p.tokens[m].kind == tokPunct && p.tokens[m].value == "=" {
+					eqIdx = m
+					break
+				}
+				if p.tokens[m].kind == tokPunct && (p.tokens[m].value == ";" || p.tokens[m].value == "{" || p.tokens[m].value == "(") {
+					break
+				}
+			}
+			if eqIdx >= 0 && eqIdx+1 < end {
+				stmtEnd := p.findStatementEnd(eqIdx+1, end)
+				if fnBodyStart, fnBodyEnd, isFn := p.detectFunctionExpr(eqIdx+1, stmtEnd); isFn {
+					complexity := 1
+					if fnBodyStart >= 0 && fnBodyEnd > fnBodyStart {
+						complexity = p.computeComplexity(fnBodyStart, fnBodyEnd)
+					}
+					endTok := p.tokens[stmtEnd-1]
+					id := fmt.Sprintf("method:%s.%s", className, nameTok.value)
+					p.addSymbol(ir.Symbol{
+						ID:         id,
+						Name:       nameTok.value,
+						Kind:       ir.KindMethod,
+						Visibility: vis,
+						Parent:     className,
+						Exported:   vis == ir.VisibilityPublic && !strings.HasPrefix(nameTok.value, "_"),
+						Location:   ir.Location{StartLine: startTok.line, StartColumn: startTok.col, EndLine: endTok.endLine, EndColumn: endTok.endCol},
+						Complexity: complexity,
+					})
+					p.res.Complexity += complexity
+					i = stmtEnd
+					continue
+				}
+			}
 		}
 
 		// Skip balanced blocks to avoid misinterpreting inner statements as methods.
@@ -1470,8 +1565,20 @@ func (p *parser) parseTSNamedBlock(start, end int, kind ir.SymbolKind, parent st
 	}
 	nameTok := p.tokens[start+1]
 	i := start + 2
+	// Skip generic parameters `<T extends { id: string }>` before scanning for body `{`.
+	if i < end && p.tokens[i].kind == tokPunct && p.tokens[i].value == "<" {
+		if cg := p.matchBlock(i, end); cg >= 0 {
+			i = cg + 1
+		}
+	}
 	bodyStart := -1
 	for i < end {
+		if p.tokens[i].kind == tokPunct && p.tokens[i].value == "<" {
+			if cg := p.matchBlock(i, end); cg >= 0 {
+				i = cg + 1
+				continue
+			}
+		}
 		if p.tokens[i].kind == tokPunct && p.tokens[i].value == "{" {
 			bodyStart = i
 			break
@@ -1575,59 +1682,81 @@ func (p *parser) parseVariableDecl(start, end int, parent string, exported bool)
 		}
 	}
 
-	if p.tokens[i].kind != tokIdent {
-		return stmtEnd, nil
-	}
-
-	nameTok := p.tokens[i]
-	j := i + 1
-	// Skip TS type annotation until `=`.
-	eqIdx := -1
-	for j < stmtEnd {
-		if p.tokens[j].kind == tokPunct && p.tokens[j].value == "=" {
-			eqIdx = j
+	// Support comma-separated declarations: `const a = 1, b = () => {};`
+	declStart := i
+	for declStart < stmtEnd {
+		if p.tokens[declStart].kind != tokIdent {
 			break
 		}
-		if p.tokens[j].kind == tokPunct && (p.tokens[j].value == "{" || p.tokens[j].value == "(" || p.tokens[j].value == "[") {
-			if closeIdx := p.matchBlock(j, stmtEnd); closeIdx >= 0 {
-				j = closeIdx + 1
+		nameTok := p.tokens[declStart]
+		j := declStart + 1
+		eqIdx := -1
+		nextComma := -1
+		for j < stmtEnd {
+			tok := p.tokens[j]
+			if tok.kind == tokPunct && tok.value == "=" && eqIdx < 0 {
+				eqIdx = j
+				j++
 				continue
 			}
-		}
-		j++
-	}
-
-	endTok := p.tokens[stmtEnd-1]
-	symKind := kind
-	complexity := 0
-
-	if eqIdx >= 0 && eqIdx+1 < stmtEnd {
-		rhs := eqIdx + 1
-		if arrowBodyStart, arrowBodyEnd, isFn := p.detectFunctionExpr(rhs, stmtEnd); isFn {
-			symKind = ir.KindFunction
-			if arrowBodyStart >= 0 && arrowBodyEnd > arrowBodyStart {
-				complexity = p.computeComplexity(arrowBodyStart, arrowBodyEnd)
-			} else {
-				complexity = 1
+			if tok.kind == tokPunct && (tok.value == "{" || tok.value == "(" || tok.value == "[") {
+				if closeIdx := p.matchBlock(j, stmtEnd); closeIdx >= 0 {
+					j = closeIdx + 1
+					continue
+				}
 			}
-			p.res.Complexity += complexity
+			if tok.kind == tokPunct && tok.value == "," {
+				nextComma = j
+				break
+			}
+			j++
 		}
-	}
+		declEnd := stmtEnd
+		if nextComma >= 0 {
+			declEnd = nextComma
+		}
+		endTok := p.tokens[declEnd-1]
+		symKind := kind
+		complexity := 0
+		var fnBodyStart, fnBodyEnd int
+		var isFn bool
 
-	id := scopedID(symKind, parent, nameTok.value)
-	vis := visibilityFor(nameTok.value, exported)
-	p.addSymbol(ir.Symbol{
-		ID:         id,
-		Name:       nameTok.value,
-		Kind:       symKind,
-		Visibility: vis,
-		Parent:     parent,
-		Exported:   exported,
-		Location:   ir.Location{StartLine: kwTok.line, StartColumn: kwTok.col, EndLine: endTok.endLine, EndColumn: endTok.endCol},
-		Complexity: complexity,
-	})
-	if exported {
-		p.addExport(nameTok.value, id, kwTok.line, kwTok.col, endTok.endLine, endTok.endCol)
+		if eqIdx >= 0 && eqIdx+1 < declEnd {
+			rhs := eqIdx + 1
+			if fnBodyStart, fnBodyEnd, isFn = p.detectFunctionExpr(rhs, declEnd); isFn {
+				symKind = ir.KindFunction
+				if fnBodyStart >= 0 && fnBodyEnd > fnBodyStart {
+					complexity = p.computeComplexity(fnBodyStart, fnBodyEnd)
+				} else {
+					complexity = 1
+				}
+				p.res.Complexity += complexity
+			}
+		}
+
+		id := scopedID(symKind, parent, nameTok.value)
+		vis := visibilityFor(nameTok.value, exported)
+		p.addSymbol(ir.Symbol{
+			ID:         id,
+			Name:       nameTok.value,
+			Kind:       symKind,
+			Visibility: vis,
+			Parent:     parent,
+			Exported:   exported,
+			Location:   ir.Location{StartLine: kwTok.line, StartColumn: kwTok.col, EndLine: endTok.endLine, EndColumn: endTok.endCol},
+			Complexity: complexity,
+		})
+		if exported {
+			p.addExport(nameTok.value, id, kwTok.line, kwTok.col, endTok.endLine, endTok.endCol)
+		}
+		if isFn && fnBodyStart >= 0 && fnBodyEnd > fnBodyStart {
+			p.extractNestedFunctions(fnBodyStart, fnBodyEnd, nameTok.value)
+		}
+
+		if nextComma < 0 {
+			break
+		}
+		declStart = nextComma + 1
 	}
 	return stmtEnd, nil
 }
@@ -1757,6 +1886,10 @@ func (p *parser) computeComplexity(start, end int) int {
 			case "&&", "||", "??":
 				complexity++
 			case "?":
+				// Ignore TypeScript optional parameter/property syntax `x?: Type`.
+				if i+1 < end && p.tokens[i+1].kind == tokPunct && p.tokens[i+1].value == ":" {
+					continue
+				}
 				complexity++
 			}
 		}
@@ -1764,11 +1897,166 @@ func (p *parser) computeComplexity(start, end int) int {
 	return complexity
 }
 
+// findFunctionBodyStart skips an optional TypeScript return type annotation
+// (including object types like `: { name: string }`) and returns the index of
+// the opening `{` of the body (or -1 if none, e.g. abstract/overload signatures).
+func (p *parser) findFunctionBodyStart(start, end, sigEndLine int) (int, int) {
+	i := start
+	inReturnType := false
+	if i < end && p.tokens[i].kind == tokPunct && p.tokens[i].value == ":" {
+		inReturnType = true
+		i++
+	}
+	for i < end {
+		tok := p.tokens[i]
+		if tok.kind == tokPunct && tok.value == ";" {
+			return -1, i
+		}
+		if tok.kind == tokPunct && tok.value == "{" {
+			if inReturnType {
+				// If a matching `{` follows the type block, this `{` was an object return type.
+				if closeIdx := p.matchBlock(i, end); closeIdx >= 0 {
+					after := closeIdx + 1
+					if after < end && p.tokens[after].kind == tokPunct &&
+						(p.tokens[after].value == "{" || p.tokens[after].value == ";" || p.tokens[after].value == "|" || p.tokens[after].value == "&" || p.tokens[after].value == "[") {
+						i = after
+						continue
+					}
+				}
+			}
+			return i, i
+		}
+		if inReturnType && tok.kind == tokPunct && (tok.value == "(" || tok.value == "[" || tok.value == "<") {
+			if closeIdx := p.matchBlock(i, end); closeIdx >= 0 {
+				i = closeIdx + 1
+				continue
+			}
+		}
+		if tok.line > sigEndLine && tok.kind == tokIdent && isDeclStart(tok.value) {
+			return -1, i
+		}
+		i++
+	}
+	return -1, i
+}
+
+// extractNestedFunctions records named function declarations and arrow/function-expr
+// variable assignments nested inside a function body without double-counting file complexity.
+func (p *parser) extractNestedFunctions(start, end int, parent string) {
+	i := start
+	for i < end {
+		if err := p.checkCtx(); err != nil {
+			return
+		}
+		tok := p.tokens[i]
+		// Named nested function declaration: `[async] function name(...) { ... }`
+		fnIdx := -1
+		if tok.kind == tokIdent && tok.value == "async" && i+1 < end && p.tokens[i+1].kind == tokIdent && p.tokens[i+1].value == "function" {
+			fnIdx = i + 1
+		} else if tok.kind == tokIdent && tok.value == "function" {
+			fnIdx = i
+		}
+		if fnIdx >= 0 {
+			j := fnIdx + 1
+			if j < end && p.tokens[j].kind == tokPunct && p.tokens[j].value == "*" {
+				j++
+			}
+			if j < end && p.tokens[j].kind == tokIdent {
+				nameTok := p.tokens[j]
+				j++
+				if j < end && p.tokens[j].kind == tokPunct && p.tokens[j].value == "<" {
+					if cg := p.matchBlock(j, end); cg >= 0 {
+						j = cg + 1
+					}
+				}
+				if j < end && p.tokens[j].kind == tokPunct && p.tokens[j].value == "(" {
+					if cp := p.matchBlock(j, end); cp >= 0 {
+						bodyStart, _ := p.findFunctionBodyStart(cp+1, end, p.tokens[cp].endLine)
+						if bodyStart >= 0 {
+							if bodyEnd := p.matchBlock(bodyStart, end); bodyEnd >= 0 {
+								id := scopedID(ir.KindFunction, parent, nameTok.value)
+								p.addSymbol(ir.Symbol{
+									ID:         id,
+									Name:       nameTok.value,
+									Kind:       ir.KindFunction,
+									Visibility: ir.VisibilityPrivate,
+									Parent:     parent,
+									Location:   ir.Location{StartLine: tok.line, StartColumn: tok.col, EndLine: p.tokens[bodyEnd].endLine, EndColumn: p.tokens[bodyEnd].endCol},
+									Complexity: p.computeComplexity(bodyStart+1, bodyEnd),
+								})
+								p.extractNestedFunctions(bodyStart+1, bodyEnd, nameTok.value)
+								i = bodyEnd + 1
+								continue
+							}
+						}
+					}
+				}
+			}
+		}
+		// Nested arrow/function expression: `const helper = (...) => { ... }`
+		if tok.kind == tokIdent && (tok.value == "const" || tok.value == "let" || tok.value == "var") && i+2 < end && p.tokens[i+1].kind == tokIdent {
+			nameTok := p.tokens[i+1]
+			stmtEnd := p.findStatementEnd(i+1, end)
+			eqIdx := -1
+			for j := i + 2; j < stmtEnd; j++ {
+				if p.tokens[j].kind == tokPunct && p.tokens[j].value == "=" {
+					eqIdx = j
+					break
+				}
+				if p.tokens[j].kind == tokPunct && (p.tokens[j].value == "{" || p.tokens[j].value == "(" || p.tokens[j].value == "[") {
+					if closeIdx := p.matchBlock(j, stmtEnd); closeIdx >= 0 {
+						j = closeIdx
+					}
+				}
+			}
+			if eqIdx >= 0 && eqIdx+1 < stmtEnd {
+				if bStart, bEnd, isFn := p.detectFunctionExpr(eqIdx+1, stmtEnd); isFn {
+					comp := 1
+					if bStart >= 0 && bEnd > bStart {
+						comp = p.computeComplexity(bStart, bEnd)
+					}
+					id := scopedID(ir.KindFunction, parent, nameTok.value)
+					endTok := p.tokens[stmtEnd-1]
+					p.addSymbol(ir.Symbol{
+						ID:         id,
+						Name:       nameTok.value,
+						Kind:       ir.KindFunction,
+						Visibility: ir.VisibilityPrivate,
+						Parent:     parent,
+						Location:   ir.Location{StartLine: tok.line, StartColumn: tok.col, EndLine: endTok.endLine, EndColumn: endTok.endCol},
+						Complexity: comp,
+					})
+					if bStart >= 0 && bEnd > bStart {
+						p.extractNestedFunctions(bStart, bEnd, nameTok.value)
+					}
+					i = stmtEnd
+					continue
+				}
+			}
+		}
+		i++
+	}
+}
+
+func (p *parser) findLocalSymbolID(parent, name string) string {
+	for i := len(p.res.Symbols) - 1; i >= 0; i-- {
+		s := p.res.Symbols[i]
+		if s.Parent == parent && s.Name == name {
+			return s.ID
+		}
+	}
+	return ""
+}
+
 func (p *parser) addSymbol(s ir.Symbol) {
 	p.res.Symbols = append(p.res.Symbols, s)
 }
 
 func (p *parser) addImport(source, alias string, sl, sc, el, ec int) {
+	p.addImportWithNames(source, alias, nil, sl, sc, el, ec)
+}
+
+func (p *parser) addImportWithNames(source, alias string, names []string, sl, sc, el, ec int) {
 	kind := ir.ImportKindModule
 	if strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../") || strings.HasPrefix(source, "/") {
 		kind = ir.ImportKindInternal
@@ -1778,6 +2066,7 @@ func (p *parser) addImport(source, alias string, sl, sc, el, ec int) {
 	p.res.Imports = append(p.res.Imports, ir.Import{
 		Source:   source,
 		Alias:    alias,
+		Names:    names,
 		Kind:     kind,
 		Location: ir.Location{StartLine: sl, StartColumn: sc, EndLine: el, EndColumn: ec},
 	})

@@ -17,9 +17,10 @@ import (
 const maxNestingDepth = 512
 
 var (
-	reDef   = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	reClass = regexp.MustCompile(`^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(|:)`)
-	reVar   = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=(.*)`)
+	reDef    = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\]\s*)?\(`)
+	reClass  = regexp.MustCompile(`^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\]\s*)?(?:\(|:)`)
+	reVar    = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=(.*)`)
+	reLambda = regexp.MustCompile(`^lambda\b`)
 )
 
 type PyAnalyzer struct{}
@@ -112,7 +113,7 @@ func (p *PyAnalyzer) Extract(ctx context.Context, parsed *language.ParsedUnit) (
 	file := &ir.File{
 		Path:       path,
 		Language:   "python",
-		Lines:      ir.CountLines(res.source, "#", `"""`, `"""`),
+		Lines:      ir.CountPythonLines(res.source),
 		Symbols:    make([]ir.Symbol, len(res.symbols)),
 		Imports:    make([]ir.Import, len(res.imports)),
 		Complexity: res.complexity,
@@ -290,7 +291,8 @@ func parsePython(ctx context.Context, path string, source []byte) (*parseResult,
 		// Function / async function / method.
 		if strings.HasPrefix(t, "def ") || strings.HasPrefix(t, "async def ") {
 			m := reDef.FindStringSubmatch(t)
-			if len(m) != 2 || !strings.HasSuffix(t, ":") {
+			colonIdx := findHeaderColon(t)
+			if len(m) != 2 || colonIdx < 0 {
 				return nil, fmt.Errorf("python parse error: invalid function definition at line %d", ll.startLine)
 			}
 			name := m[1]
@@ -300,6 +302,11 @@ func parsePython(ctx context.Context, path string, source []byte) (*parseResult,
 			}
 			id := scopedID(kind, parentName, name)
 			symIdx := len(res.symbols)
+			inlineBody := strings.TrimSpace(t[colonIdx+1:])
+			fnComplexity := 1
+			if inlineBody != "" {
+				fnComplexity += lineComplexity(inlineBody)
+			}
 			res.symbols = append(res.symbols, ir.Symbol{
 				ID:         id,
 				Name:       name,
@@ -312,25 +319,29 @@ func parsePython(ctx context.Context, path string, source []byte) (*parseResult,
 					EndLine:     ll.endLine,
 					EndColumn:   len(t) + ll.indent + 1,
 				},
-				Complexity: 1,
+				Complexity: fnComplexity,
 			})
-			res.complexity++
-			if len(stack)+1 > maxNestingDepth {
-				return nil, fmt.Errorf("python parse error: nesting exceeds maximum depth %d at line %d", maxNestingDepth, ll.startLine)
+			res.complexity += fnComplexity
+			if inlineBody == "" {
+				if len(stack)+1 > maxNestingDepth {
+					return nil, fmt.Errorf("python parse error: nesting exceeds maximum depth %d at line %d", maxNestingDepth, ll.startLine)
+				}
+				stack = append(stack, scopeFrame{indent: ll.indent, name: name, kind: kind, symIndex: symIdx})
 			}
-			stack = append(stack, scopeFrame{indent: ll.indent, name: name, kind: kind, symIndex: symIdx})
 			continue
 		}
 
 		// Class definition.
 		if strings.HasPrefix(t, "class ") {
 			m := reClass.FindStringSubmatch(t)
-			if len(m) != 2 || !strings.HasSuffix(t, ":") {
+			colonIdx := findHeaderColon(t)
+			if len(m) != 2 || colonIdx < 0 {
 				return nil, fmt.Errorf("python parse error: invalid class definition at line %d", ll.startLine)
 			}
 			name := m[1]
 			id := scopedID(ir.KindClass, parentName, name)
 			symIdx := len(res.symbols)
+			inlineBody := strings.TrimSpace(t[colonIdx+1:])
 			res.symbols = append(res.symbols, ir.Symbol{
 				ID:         id,
 				Name:       name,
@@ -344,14 +355,16 @@ func parsePython(ctx context.Context, path string, source []byte) (*parseResult,
 					EndColumn:   len(t) + ll.indent + 1,
 				},
 			})
-			if len(stack)+1 > maxNestingDepth {
-				return nil, fmt.Errorf("python parse error: nesting exceeds maximum depth %d at line %d", maxNestingDepth, ll.startLine)
+			if inlineBody == "" {
+				if len(stack)+1 > maxNestingDepth {
+					return nil, fmt.Errorf("python parse error: nesting exceeds maximum depth %d at line %d", maxNestingDepth, ll.startLine)
+				}
+				stack = append(stack, scopeFrame{indent: ll.indent, name: name, kind: ir.KindClass, symIndex: symIdx})
 			}
-			stack = append(stack, scopeFrame{indent: ll.indent, name: name, kind: ir.KindClass, symIndex: symIdx})
 			continue
 		}
 
-		// Module-level or class-level assignment.
+		// Module-level or class-level assignment (including lambda functions).
 		if parentName == "" || parentKind == ir.KindClass {
 			if m := reVar.FindStringSubmatch(t); len(m) == 3 && !strings.HasPrefix(m[2], "=") {
 				name := m[1]
@@ -360,6 +373,31 @@ func parsePython(ctx context.Context, path string, source []byte) (*parseResult,
 					for _, n := range extractQuotedNames(t) {
 						res.allNames[n] = struct{}{}
 					}
+					continue
+				}
+				rhs := strings.TrimSpace(m[2])
+				if reLambda.MatchString(rhs) {
+					kind := ir.KindFunction
+					if parentKind == ir.KindClass {
+						kind = ir.KindMethod
+					}
+					complexity := 1 + lineComplexity(rhs)
+					id := scopedID(kind, parentName, name)
+					res.symbols = append(res.symbols, ir.Symbol{
+						ID:         id,
+						Name:       name,
+						Kind:       kind,
+						Visibility: pythonVisibility(name),
+						Parent:     parentName,
+						Location: ir.Location{
+							StartLine:   ll.startLine,
+							StartColumn: ll.indent + 1,
+							EndLine:     ll.endLine,
+							EndColumn:   len(t) + ll.indent + 1,
+						},
+						Complexity: complexity,
+					})
+					res.complexity += complexity
 					continue
 				}
 				kind := ir.KindVariable
@@ -534,12 +572,27 @@ func parseFromImportStmt(res *parseResult, stmt string, startLine, endLine, col 
 		return
 	}
 	module := strings.TrimSpace(rest[:idx])
+	namesPart := strings.TrimSpace(rest[idx+len(" import "):])
+	namesPart = strings.TrimPrefix(namesPart, "(")
+	namesPart = strings.TrimSuffix(namesPart, ")")
+	var names []string
+	for _, raw := range strings.Split(namesPart, ",") {
+		part := strings.TrimSpace(raw)
+		if part == "" || part == "*" {
+			continue
+		}
+		fields := strings.Fields(part)
+		if len(fields) > 0 && fields[0] != "" {
+			names = append(names, fields[0])
+		}
+	}
 	kind := ir.ImportKindModule
 	if strings.HasPrefix(module, ".") {
 		kind = ir.ImportKindInternal
 	}
 	res.imports = append(res.imports, ir.Import{
 		Source: module,
+		Names:  names,
 		Kind:   kind,
 		Location: ir.Location{
 			StartLine:   startLine,
@@ -566,6 +619,7 @@ func leadingIndent(raw string) int {
 
 func stripInlineComment(s string) string {
 	quote := byte(0)
+	triple := false
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
 		if ch == '\\' && quote != 0 {
@@ -573,13 +627,26 @@ func stripInlineComment(s string) string {
 			continue
 		}
 		if quote != 0 {
-			if ch == quote {
+			if triple {
+				if i+2 < len(s) && s[i] == quote && s[i+1] == quote && s[i+2] == quote {
+					quote = 0
+					triple = false
+					i += 2
+				}
+			} else if ch == quote {
 				quote = 0
 			}
 			continue
 		}
 		if ch == '\'' || ch == '"' {
-			quote = ch
+			if i+2 < len(s) && s[i+1] == ch && s[i+2] == ch {
+				quote = ch
+				triple = true
+				i += 2
+			} else {
+				quote = ch
+				triple = false
+			}
 			continue
 		}
 		if ch == '#' {
@@ -592,6 +659,7 @@ func stripInlineComment(s string) string {
 func parenDelta(s string) int {
 	delta := 0
 	quote := byte(0)
+	triple := false
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
 		if ch == '\\' && quote != 0 {
@@ -599,13 +667,26 @@ func parenDelta(s string) int {
 			continue
 		}
 		if quote != 0 {
-			if ch == quote {
+			if triple {
+				if i+2 < len(s) && s[i] == quote && s[i+1] == quote && s[i+2] == quote {
+					quote = 0
+					triple = false
+					i += 2
+				}
+			} else if ch == quote {
 				quote = 0
 			}
 			continue
 		}
 		if ch == '\'' || ch == '"' {
-			quote = ch
+			if i+2 < len(s) && s[i+1] == ch && s[i+2] == ch {
+				quote = ch
+				triple = true
+				i += 2
+			} else {
+				quote = ch
+				triple = false
+			}
 			continue
 		}
 		switch ch {
@@ -618,33 +699,149 @@ func parenDelta(s string) int {
 	return delta
 }
 
+// updateTripleState tracks regular single/double-quoted strings so that
+// sequences like `s = "'''"` do not falsely start a multiline docstring.
 func updateTripleState(s string, state byte) byte {
-	for i := 0; i+2 < len(s); i++ {
-		if s[i] == '\\' {
+	quote := byte(0)
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch == '\\' && (state != 0 || quote != 0) {
 			i++
 			continue
 		}
-		if (s[i] == '\'' || s[i] == '"') && s[i+1] == s[i] && s[i+2] == s[i] {
-			if state == 0 {
-				state = s[i]
-			} else if state == s[i] {
+		if state != 0 {
+			if i+2 < len(s) && ch == state && s[i+1] == state && s[i+2] == state {
 				state = 0
+				i += 2
 			}
-			i += 2
+			continue
+		}
+		if quote != 0 {
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '#' {
+			break
+		}
+		if ch == '\'' || ch == '"' {
+			if i+2 < len(s) && s[i+1] == ch && s[i+2] == ch {
+				state = ch
+				i += 2
+			} else {
+				quote = ch
+			}
 		}
 	}
 	return state
 }
 
+// findHeaderColon finds the ':' closing a def/class header at delimiter depth 0
+// and outside string literals (supporting single-line suites like `def f(): pass`).
+func findHeaderColon(s string) int {
+	depth := 0
+	quote := byte(0)
+	triple := false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch == '\\' && quote != 0 {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if triple {
+				if i+2 < len(s) && s[i] == quote && s[i+1] == quote && s[i+2] == quote {
+					quote = 0
+					triple = false
+					i += 2
+				}
+			} else if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			if i+2 < len(s) && s[i+1] == ch && s[i+2] == ch {
+				quote = ch
+				triple = true
+				i += 2
+			} else {
+				quote = ch
+				triple = false
+			}
+			continue
+		}
+		switch ch {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case ':':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func stripStringLiterals(s string) string {
+	var sb strings.Builder
+	sb.Grow(len(s))
+	quote := byte(0)
+	triple := false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch == '\\' && quote != 0 {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if triple {
+				if i+2 < len(s) && s[i] == quote && s[i+1] == quote && s[i+2] == quote {
+					quote = 0
+					triple = false
+					i += 2
+				}
+			} else if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			sb.WriteByte(' ')
+			if i+2 < len(s) && s[i+1] == ch && s[i+2] == ch {
+				quote = ch
+				triple = true
+				i += 2
+			} else {
+				quote = ch
+				triple = false
+			}
+			continue
+		}
+		sb.WriteByte(ch)
+	}
+	return sb.String()
+}
+
 func lineComplexity(t string) int {
+	clean := stripStringLiterals(t)
 	delta := 0
-	words := strings.FieldsFunc(t, func(r rune) bool {
+	words := strings.FieldsFunc(clean, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
 	})
-	for _, w := range words {
+	for i, w := range words {
 		switch w {
 		case "if", "elif", "for", "while", "except", "and", "or":
 			delta++
+		case "case":
+			if i == 0 {
+				delta++
+			}
 		}
 	}
 	return delta

@@ -3,15 +3,24 @@
 package analyzer
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/swastik2828/CodeScope/internal/ir"
 	"github.com/swastik2828/CodeScope/internal/language"
+)
+
+var (
+	reErrLineCol = regexp.MustCompile(`at\s+(\d+):(\d+)`)
+	reErrLine    = regexp.MustCompile(`(?:line\s+|:)(\d+)(?::(\d+))?`)
 )
 
 const (
@@ -25,6 +34,10 @@ type FileDiagnostic struct {
 	Path     string `json:"path"`
 	Language string `json:"language,omitempty"`
 	Stage    string `json:"stage"`
+	Category string `json:"category,omitempty"`
+	Status   string `json:"status,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	Column   int    `json:"column,omitempty"`
 	Message  string `json:"message"`
 	Err      error  `json:"-"`
 }
@@ -33,6 +46,7 @@ type FileDiagnostic struct {
 type SkippedFile struct {
 	Path     string `json:"path"`
 	Language string `json:"language,omitempty"`
+	Category string `json:"category,omitempty"`
 	Reason   string `json:"reason"`
 }
 
@@ -43,16 +57,22 @@ type AnalysisOutput struct {
 	Skipped           []SkippedFile    `json:"skipped,omitempty"`
 	LanguagesDetected map[string]int   `json:"languagesDetected,omitempty"`
 	Discovered        int              `json:"discovered"`
+	SupportedFiles    int              `json:"supportedFiles"`
+	UnsupportedFiles  int              `json:"unsupportedFiles"`
+	UnknownFiles      int              `json:"unknownFiles"`
 	Analyzed          int              `json:"analyzed"`
 	Partial           bool             `json:"partial"`
 	Duration          time.Duration    `json:"duration"`
 }
 
 type fileOutcome struct {
-	file       *ir.File
-	detected   string
-	diagnostic *FileDiagnostic
-	skipped    *SkippedFile
+	file        *ir.File
+	detected    string
+	supported   bool
+	unsupported bool
+	unknown     bool
+	diagnostic  *FileDiagnostic
+	skipped     *SkippedFile
 }
 
 type Orchestrator struct {
@@ -173,8 +193,20 @@ func (o *Orchestrator) AnalyzeWithReport(ctx context.Context, filePaths []string
 		if outcome.detected != "" && outcome.detected != language.LanguageUnknown {
 			output.LanguagesDetected[outcome.detected]++
 		}
+		if outcome.supported {
+			output.SupportedFiles++
+		}
+		if outcome.unsupported {
+			output.UnsupportedFiles++
+		}
+		if outcome.unknown {
+			output.UnknownFiles++
+		}
 		if outcome.file != nil {
 			output.Files = append(output.Files, outcome.file)
+			if outcome.file.Partial {
+				output.Partial = true
+			}
 		}
 		if outcome.diagnostic != nil {
 			output.Diagnostics = append(output.Diagnostics, *outcome.diagnostic)
@@ -214,10 +246,12 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	if err := fileCtx.Err(); err != nil {
 		return fileOutcome{
 			diagnostic: &FileDiagnostic{
-				Path:    path,
-				Stage:   "timeout",
-				Message: err.Error(),
-				Err:     err,
+				Path:     path,
+				Stage:    "timeout",
+				Category: "timeout",
+				Status:   "failed",
+				Message:  err.Error(),
+				Err:      err,
 			},
 		}
 	}
@@ -226,10 +260,12 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	if err != nil {
 		return fileOutcome{
 			diagnostic: &FileDiagnostic{
-				Path:    path,
-				Stage:   "read",
-				Message: fmt.Sprintf("read error: %v", err),
-				Err:     err,
+				Path:     path,
+				Stage:    "read",
+				Category: "io",
+				Status:   "failed",
+				Message:  fmt.Sprintf("read error: %v", err),
+				Err:      err,
 			},
 		}
 	}
@@ -237,8 +273,9 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	if o.maxFileSize > 0 && int64(len(source)) > o.maxFileSize {
 		return fileOutcome{
 			skipped: &SkippedFile{
-				Path:   path,
-				Reason: fmt.Sprintf("file size %d exceeds limit %d", len(source), o.maxFileSize),
+				Path:     path,
+				Category: "size_limit",
+				Reason:   fmt.Sprintf("file size %d exceeds limit %d", len(source), o.maxFileSize),
 			},
 		}
 	}
@@ -247,9 +284,11 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	if detection.LanguageID == language.LanguageUnknown {
 		return fileOutcome{
 			detected: detection.LanguageID,
+			unknown:  true,
 			skipped: &SkippedFile{
 				Path:     path,
 				Language: detection.LanguageID,
+				Category: "unknown",
 				Reason:   "unknown language",
 			},
 		}
@@ -258,11 +297,34 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	langAnalyzer, ok := o.registry.Get(detection.LanguageID)
 	if !ok {
 		return fileOutcome{
-			detected: detection.LanguageID,
+			detected:    detection.LanguageID,
+			unsupported: true,
 			skipped: &SkippedFile{
 				Path:     path,
 				Language: detection.LanguageID,
+				Category: "unsupported",
 				Reason:   fmt.Sprintf("recognized language %q has no registered analyzer", detection.LanguageID),
+			},
+		}
+	}
+
+	if bytes.IndexByte(source, 0) >= 0 {
+		return fileOutcome{
+			detected:  detection.LanguageID,
+			supported: true,
+			diagnostic: &FileDiagnostic{
+				Path:     path,
+				Language: detection.LanguageID,
+				Stage:    "decode",
+				Category: "encoding",
+				Status:   "skipped",
+				Message:  "binary content detected (NUL byte); file skipped",
+			},
+			skipped: &SkippedFile{
+				Path:     path,
+				Language: detection.LanguageID,
+				Category: "binary",
+				Reason:   "binary content detected (NUL byte)",
 			},
 		}
 	}
@@ -275,15 +337,23 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	}
 	if err != nil {
 		stage := "parse"
+		category := "syntax"
 		if fileCtx.Err() != nil {
 			stage = "timeout"
+			category = "timeout"
 		}
+		lineNum, colNum := extractErrorLocation(err.Error())
 		return fileOutcome{
-			detected: detection.LanguageID,
+			detected:  detection.LanguageID,
+			supported: true,
 			diagnostic: &FileDiagnostic{
 				Path:     path,
 				Language: detection.LanguageID,
 				Stage:    stage,
+				Category: category,
+				Status:   "failed",
+				Line:     lineNum,
+				Column:   colNum,
 				Message:  fmt.Sprintf("parse error: %v", err),
 				Err:      err,
 			},
@@ -291,11 +361,14 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	}
 	if parsed == nil {
 		return fileOutcome{
-			detected: detection.LanguageID,
+			detected:  detection.LanguageID,
+			supported: true,
 			diagnostic: &FileDiagnostic{
 				Path:     path,
 				Language: detection.LanguageID,
 				Stage:    "parse",
+				Category: "internal",
+				Status:   "failed",
 				Message:  "adapter returned nil parsed unit",
 			},
 		}
@@ -305,15 +378,20 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	irFile, err := langAnalyzer.Extract(fileCtx, parsed)
 	if err != nil {
 		stage := "extract"
+		category := "internal"
 		if fileCtx.Err() != nil {
 			stage = "timeout"
+			category = "timeout"
 		}
 		return fileOutcome{
-			detected: detection.LanguageID,
+			detected:  detection.LanguageID,
+			supported: true,
 			diagnostic: &FileDiagnostic{
 				Path:     path,
 				Language: detection.LanguageID,
 				Stage:    stage,
+				Category: category,
+				Status:   "failed",
 				Message:  fmt.Sprintf("extraction error: %v", err),
 				Err:      err,
 			},
@@ -321,11 +399,14 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 	}
 	if irFile == nil {
 		return fileOutcome{
-			detected: detection.LanguageID,
+			detected:  detection.LanguageID,
+			supported: true,
 			diagnostic: &FileDiagnostic{
 				Path:     path,
 				Language: detection.LanguageID,
 				Stage:    "extract",
+				Category: "internal",
+				Status:   "failed",
 				Message:  "adapter returned nil IR file",
 			},
 		}
@@ -336,8 +417,41 @@ func (o *Orchestrator) analyzeFile(ctx context.Context, path string, provider fu
 		irFile.Language = detection.LanguageID
 	}
 
-	return fileOutcome{
-		detected: detection.LanguageID,
-		file:     irFile,
+	var diag *FileDiagnostic
+	if !utf8.Valid(source) {
+		irFile.Partial = true
+		irFile.Diagnostics = append(irFile.Diagnostics, "file contains invalid UTF-8 byte sequences")
+		diag = &FileDiagnostic{
+			Path:     path,
+			Language: detection.LanguageID,
+			Stage:    "decode",
+			Category: "encoding",
+			Status:   "partial",
+			Message:  "file contains invalid UTF-8 byte sequences",
+		}
 	}
+
+	return fileOutcome{
+		detected:   detection.LanguageID,
+		supported:  true,
+		file:       irFile,
+		diagnostic: diag,
+	}
+}
+
+func extractErrorLocation(msg string) (int, int) {
+	if m := reErrLineCol.FindStringSubmatch(msg); len(m) == 3 {
+		l, _ := strconv.Atoi(m[1])
+		c, _ := strconv.Atoi(m[2])
+		return l, c
+	}
+	if m := reErrLine.FindStringSubmatch(msg); len(m) >= 2 {
+		l, _ := strconv.Atoi(m[1])
+		c := 0
+		if len(m) == 3 && m[2] != "" {
+			c, _ = strconv.Atoi(m[2])
+		}
+		return l, c
+	}
+	return 0, 0
 }

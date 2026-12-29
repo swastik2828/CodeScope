@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -45,9 +46,10 @@ func NewDefaultRegistry() (*language.Registry, error) {
 func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.SourceMetadata) model.AnalysisReport {
 	var fileNodes []model.FileNode
 	fileImports := make(map[string][]ir.Import, len(output.Files))
-	langFiles := make(map[string]int)
-	langLines := make(map[string]int)
+	langStats := make(map[string]*model.Lang)
 	totalLines := 0
+	partial := output.Partial
+	goModule := readGoModulePath(repoRoot)
 
 	for _, f := range output.Files {
 		displayLang := displayLanguage(f.Language)
@@ -65,27 +67,57 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 			complexity = 1
 		}
 
-		var symbols []model.Symbol
+		st, ok := langStats[displayLang]
+		if !ok {
+			st = &model.Lang{}
+			langStats[displayLang] = st
+		}
+
+		var functions, classes, structs, interfaces, enums, typeAliases []model.Symbol
 		for _, s := range f.Symbols {
-			if s.Kind != ir.KindFunction && s.Kind != ir.KindMethod {
-				continue
+			symLines := s.Location.EndLine - s.Location.StartLine
+			if symLines < 0 {
+				symLines = 0
 			}
-			fnLines := s.Location.EndLine - s.Location.StartLine
-			if fnLines < 0 {
-				fnLines = 0
-			}
-			symbols = append(symbols, model.Symbol{
+			ms := model.Symbol{
 				Name:       s.Name,
 				Visibility: string(s.Visibility),
-				Lines:      fnLines,
+				Lines:      symLines,
 				Complexity: s.Complexity,
-			})
+			}
+			switch s.Kind {
+			case ir.KindFunction:
+				functions = append(functions, ms)
+				st.Functions++
+			case ir.KindMethod:
+				functions = append(functions, ms)
+				st.Methods++
+			case ir.KindClass:
+				classes = append(classes, ms)
+				st.Classes++
+			case ir.KindStruct:
+				structs = append(structs, ms)
+				st.Structs++
+			case ir.KindInterface:
+				interfaces = append(interfaces, ms)
+				st.Interfaces++
+			case ir.KindEnum:
+				enums = append(enums, ms)
+				st.Enums++
+			case ir.KindTypeAlias:
+				typeAliases = append(typeAliases, ms)
+				st.TypeAliases++
+			}
 		}
 
 		total := f.Lines.Total
 		code := f.Lines.Code
 		if total == 0 {
 			code = 0
+		}
+
+		if f.Partial {
+			partial = true
 		}
 
 		fileNodes = append(fileNodes, model.FileNode{
@@ -97,12 +129,24 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 			CommentLines: f.Lines.Comment,
 			BlankLines:   f.Lines.Blank,
 			Complexity:   complexity,
-			Functions:    symbols,
+			Functions:    functions,
+			Classes:      classes,
+			Structs:      structs,
+			Interfaces:   interfaces,
+			Enums:        enums,
+			TypeAliases:  typeAliases,
+			Imports:      len(f.Imports),
+			Exports:      len(f.Exports),
+			Partial:      f.Partial,
+			Diagnostics:  f.Diagnostics,
 		})
 
 		fileImports[f.Path] = f.Imports
-		langFiles[displayLang]++
-		langLines[displayLang] += total
+		st.Files++
+		st.Lines += total
+		st.Imports += len(f.Imports)
+		st.Exports += len(f.Exports)
+		st.Complexity += complexity
 		totalLines += total
 	}
 
@@ -140,8 +184,8 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 
 		// Import-based connections for all supported languages.
 		for _, imp := range fileImports[src.Path] {
-			tgtPath := resolveImportTarget(src.Path, src.Language, imp.Source, fileNodes)
-			if tgtPath != "" {
+			targets := resolveImportTargets(src.Path, src.Language, imp, goModule, fileNodes)
+			for _, tgtPath := range targets {
 				addEdge(src.Path, tgtPath, "import")
 			}
 		}
@@ -169,19 +213,16 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 
 	health := metrics.NewHealthEngine().Calculate(fileNodes, cycles)
 
-	languagesSummary := make(map[string]model.Lang, len(langFiles))
-	for lang, count := range langFiles {
+	languagesSummary := make(map[string]model.Lang, len(langStats))
+	for lang, st := range langStats {
 		pct := 0.0
 		if totalLines > 0 {
-			pct = float64(langLines[lang]) * 100.0 / float64(totalLines)
+			pct = float64(st.Lines) * 100.0 / float64(totalLines)
 		} else if len(fileNodes) > 0 {
-			pct = float64(count) * 100.0 / float64(len(fileNodes))
+			pct = float64(st.Files) * 100.0 / float64(len(fileNodes))
 		}
-		languagesSummary[lang] = model.Lang{
-			Percentage: pct,
-			Lines:      langLines[lang],
-			Files:      count,
-		}
+		st.Percentage = pct
+		languagesSummary[lang] = *st
 	}
 
 	var reportDiags []model.FileDiagnostic
@@ -190,7 +231,21 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 			Path:     d.Path,
 			Language: d.Language,
 			Stage:    d.Stage,
+			Category: d.Category,
+			Status:   d.Status,
+			Line:     d.Line,
+			Column:   d.Column,
 			Message:  d.Message,
+		})
+	}
+
+	var reportSkipped []model.SkippedFile
+	for _, s := range output.Skipped {
+		reportSkipped = append(reportSkipped, model.SkippedFile{
+			Path:     s.Path,
+			Language: s.Language,
+			Category: s.Category,
+			Reason:   s.Reason,
 		})
 	}
 
@@ -207,21 +262,45 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 			FileCount:       output.Discovered,
 			SourceFileCount: output.Analyzed,
 		},
-		Source:       srcMeta,
-		Languages:    languagesSummary,
-		Files:        fileNodes,
-		Graph:        model.DependencyGraph{Edges: edges},
-		Issues:       issues,
-		Health:       health,
-		Partial:      output.Partial,
-		Diagnostics:  reportDiags,
-		SkippedFiles: len(output.Skipped),
+		Source:            srcMeta,
+		Languages:         languagesSummary,
+		LanguagesDetected: output.LanguagesDetected,
+		Files:             fileNodes,
+		Graph:             model.DependencyGraph{Edges: edges},
+		Issues:            issues,
+		Health:            health,
+		Partial:           partial,
+		Diagnostics:       reportDiags,
+		Skipped:           reportSkipped,
+		SkippedFiles:      len(output.Skipped),
+		SupportedFiles:    output.SupportedFiles,
+		UnsupportedFiles:  output.UnsupportedFiles,
+		UnknownFiles:      output.UnknownFiles,
 	}
 }
 
-func resolveImportTarget(srcPath, srcLang, impSource string, files []model.FileNode) string {
-	if impSource == "" {
+func readGoModulePath(repoRoot string) string {
+	if repoRoot == "" {
 		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(repoRoot, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "module ") {
+			mod := strings.TrimSpace(strings.TrimPrefix(trimmed, "module "))
+			return strings.Trim(mod, `"`)
+		}
+	}
+	return ""
+}
+
+func resolveImportTargets(srcPath, srcLang string, imp ir.Import, goModule string, files []model.FileNode) []string {
+	impSource := imp.Source
+	if impSource == "" {
+		return nil
 	}
 	cleanImp := filepath.ToSlash(impSource)
 	srcDir := filepath.ToSlash(filepath.Dir(srcPath))
@@ -236,50 +315,99 @@ func resolveImportTarget(srcPath, srcLang, impSource string, files []model.FileN
 			if tgtDir == "." {
 				continue
 			}
-			if strings.HasSuffix(cleanImp, "/"+tgtDir) || cleanImp == tgtDir || strings.HasSuffix(cleanImp, "/"+tgt.Package) {
-				return tgt.Path
+			if goModule != "" {
+				if cleanImp == goModule+"/"+tgtDir {
+					return []string{tgt.Path}
+				}
+				continue
+			}
+			if strings.HasSuffix(cleanImp, "/"+tgtDir) || cleanImp == tgtDir {
+				return []string{tgt.Path}
 			}
 		}
 	case "JavaScript", "TypeScript":
 		if !strings.HasPrefix(cleanImp, "./") && !strings.HasPrefix(cleanImp, "../") {
-			return ""
+			return nil
 		}
 		base := filepath.ToSlash(filepath.Clean(filepath.Join(srcDir, cleanImp)))
+		// Include NodeNext/ESM extension mapping (e.g. './util.js' -> './util.ts').
+		strippedBase := base
+		for _, pair := range [][2]string{
+			{".js", ".ts"}, {".jsx", ".tsx"}, {".mjs", ".mts"}, {".cjs", ".cts"},
+		} {
+			if strings.HasSuffix(base, pair[0]) {
+				strippedBase = strings.TrimSuffix(base, pair[0])
+				break
+			}
+		}
 		candidates := []string{
 			base,
-			base + ".ts", base + ".tsx", base + ".mts", base + ".cts",
-			base + ".js", base + ".jsx", base + ".mjs", base + ".cjs",
+			strippedBase + ".ts", strippedBase + ".tsx", strippedBase + ".mts", strippedBase + ".cts",
+			strippedBase + ".js", strippedBase + ".jsx", strippedBase + ".mjs", strippedBase + ".cjs",
 			base + "/index.ts", base + "/index.tsx", base + "/index.js", base + "/index.jsx",
 		}
 		for _, cand := range candidates {
 			for _, tgt := range files {
 				if tgt.Path == cand && tgt.Path != srcPath {
-					return tgt.Path
+					return []string{tgt.Path}
 				}
 			}
 		}
 	case "Python":
-		trimmed := strings.TrimLeft(cleanImp, ".")
+		dotCount := 0
+		for dotCount < len(cleanImp) && cleanImp[dotCount] == '.' {
+			dotCount++
+		}
+		trimmed := cleanImp[dotCount:]
 		relMod := strings.ReplaceAll(trimmed, ".", "/")
-		if relMod == "" {
-			return ""
+
+		// Compute base directory for relative imports (`from . import x`, `from ..pkg import y`).
+		baseDir := srcDir
+		if dotCount > 1 {
+			for up := 1; up < dotCount; up++ {
+				baseDir = filepath.ToSlash(filepath.Dir(baseDir))
+			}
 		}
-		candidates := []string{relMod + ".py", relMod + "/__init__.py"}
-		if strings.HasPrefix(cleanImp, ".") {
-			base := filepath.ToSlash(filepath.Clean(filepath.Join(srcDir, relMod)))
-			candidates = append([]string{base + ".py", base + "/__init__.py"}, candidates...)
+
+		var candidates []string
+		if relMod != "" {
+			if dotCount > 0 {
+				base := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, relMod)))
+				candidates = append(candidates, base+".py", base+"/__init__.py")
+				for _, name := range imp.Names {
+					sub := filepath.ToSlash(filepath.Clean(filepath.Join(base, name)))
+					candidates = append(candidates, sub+".py", sub+"/__init__.py")
+				}
+			} else {
+				candidates = append(candidates, relMod+".py", relMod+"/__init__.py")
+				for _, name := range imp.Names {
+					candidates = append(candidates, relMod+"/"+name+".py", relMod+"/"+name+"/__init__.py")
+				}
+			}
+		} else if dotCount > 0 {
+			// `from . import helper, utils`
+			for _, name := range imp.Names {
+				sub := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, name)))
+				candidates = append(candidates, sub+".py", sub+"/__init__.py")
+			}
 		}
+
+		var targets []string
+		seen := make(map[string]bool)
 		for _, cand := range candidates {
 			for _, tgt := range files {
-				if tgt.Path == cand || strings.HasSuffix(tgt.Path, "/"+cand) {
-					if tgt.Path != srcPath {
-						return tgt.Path
-					}
+				if tgt.Language != "Python" || tgt.Path == srcPath || seen[tgt.Path] {
+					continue
+				}
+				if tgt.Path == cand || (dotCount == 0 && strings.HasSuffix(tgt.Path, "/"+cand)) {
+					seen[tgt.Path] = true
+					targets = append(targets, tgt.Path)
 				}
 			}
 		}
+		return targets
 	}
-	return ""
+	return nil
 }
 
 func displayLanguage(id string) string {

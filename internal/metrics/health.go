@@ -26,6 +26,30 @@ func NewHealthEngine() *HealthEngine {
 func (he *HealthEngine) Calculate(files []model.FileNode, cycles [][]string) model.HealthScore {
 	dimensions := make(map[string]model.Dimension)
 
+	if len(files) == 0 {
+		dimensions["Complexity"] = model.Dimension{
+			Score:      0,
+			Confidence: 0,
+			Evidence: []model.Evidence{{
+				Type:        "neutral",
+				Description: "No supported source files were analyzed.",
+			}},
+		}
+		dimensions["Coupling"] = model.Dimension{
+			Score:      0,
+			Confidence: 0,
+			Evidence: []model.Evidence{{
+				Type:        "neutral",
+				Description: "Dependency graph could not be evaluated without analyzed files.",
+			}},
+		}
+		return model.HealthScore{
+			Overall:    0,
+			Confidence: 0,
+			Dimensions: dimensions,
+		}
+	}
+
 	// 1. Calculate Complexity Dimension
 	compScore, compEv := he.calculateComplexity(files)
 	dimensions["Complexity"] = model.Dimension{

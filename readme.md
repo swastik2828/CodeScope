@@ -284,9 +284,9 @@ JSON / Interactive HTML Reports (internal/report)
 | Language | Extensions | Parser | Extracted Constructs |
 |---|---|---|---|
 | Go | `.go` | Native Go stdlib (`go/parser`, `go/ast`, `go/token`) | Package, functions, methods, structs, interfaces, type aliases, constants, variables, imports, exports, complexity, locations, line metrics |
-| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | Pure-Go AST parser (zero CGO, JSX-aware lexer) | Functions, arrow functions, classes, methods, constants, variables, ESM/CommonJS imports & exports, complexity, locations, line metrics |
-| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | Pure-Go TypeScript AST parser (zero CGO, TSX-aware lexer) | All JS constructs plus interfaces, type aliases, enums, namespaces, visibility modifiers (`public`/`private`/`protected`), JSX/TSX tags, fragments, generic JSX elements |
-| Python | `.py`, `.pyw` | Pure-Go indentation-aware parser (zero CGO) | Functions, `async def`, classes, methods, module/class variables & constants, imports (`import`, `from ... import ...`), `__all__` exports, visibility conventions, complexity, locations, line metrics |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | Pure-Go AST parser (zero CGO, JSX-aware lexer) | Functions, nested functions, arrow functions, async functions, classes, methods (including arrow-function fields), constants, variables, comma-separated declarations, ESM/CommonJS imports & exports (with named import/re-export lists and `export default`), complexity, locations, line metrics |
+| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | Pure-Go TypeScript AST parser (zero CGO, TSX-aware lexer) | All JS constructs plus interfaces (including generic constraints), type aliases, enums & `const enum`, namespaces & `declare module`, abstract classes/methods, object return types, visibility modifiers (`public`/`private`/`protected`), JSX/TSX tags, fragments, generic JSX elements, NodeNext `.js -> .ts` import resolution |
+| Python | `.py`, `.pyw` | Pure-Go indentation-aware parser (zero CGO) | Functions, `async def`, nested functions/classes, lambda assignments, single-line `def`/`class` suites, PEP 695 generic headers, classes, methods, module/class variables & constants, decorators, imports (`import`, `from ... import ...` with relative member resolution), `__all__` exports, visibility conventions, string-safe complexity, locations, `"""`/`'''` line metrics |
 
 ### Language Adapter Interface & IR
 
@@ -305,17 +305,25 @@ To add another language:
 3. Register the adapter in `analyzer.NewDefaultRegistry()` (`internal/analyzer/pipeline.go`).
 4. Add unit and integration tests covering valid code, malformed input, empty files, and context cancellation.
 
+### Unsupported Languages, Diagnostics & Reliability
+
+- **Detection vs support:** The detector recognizes additional extensions (e.g., `.java`, `.c`, `.cpp`, `.rs`, `.php`, `.cs`, `.rb`, `.kt`, `.swift`, `.sql`, `.sh`, `.html`, `.css`) and filenames (`Dockerfile`, `Makefile`), but reports them as **recognized and unsupported** rather than analyzing them or silently skipping them.
+- **Per-file isolation:** Syntax errors, binary files (NUL bytes), oversized files, timeouts, and read errors are isolated per file and recorded with language, stage, category, status (`failed`/`partial`/`skipped`), and `line:col` location when available. Invalid UTF-8 files are flagged as `partial`.
+- **Go module resolution:** When `go.mod` is present, Go import edges match against the module path to avoid false collisions with standard library packages.
+- **Rich JSON & HTML reports:** Both formats include `supportedFiles`, `unsupportedFiles`, `unknownFiles`, `languagesDetected`, per-language structural stats (`functions`, `methods`, `classes`, `structs`, `interfaces`, `enums`, `typeAliases`, `imports`, `exports`, `complexity`), `diagnostics`, `skipped` details, and a partial-analysis warning banner in the dashboard.
+
 ### Current Limitations
 
-- JavaScript, TypeScript, and Python adapters use pure-Go structural parsers (zero external dependencies, zero CGO) rather than full compiler grammars; obscure syntax edge cases may not be modeled completely.
+- JavaScript, TypeScript, and Python adapters use pure-Go structural parsers (zero external dependencies, zero CGO) rather than full compiler grammars; obscure syntax edge cases (such as Python 3.12 PEP 701 f-strings containing unescaped matching quotes inside `{...}`, or dynamically computed `import()`/`require()` paths) may not be modeled completely.
 - Semantic type checking, full cross-file symbol resolution, and runtime execution analysis are out of scope.
 - `internal/language/treesitter` is reserved as an optional placeholder for future CGO-based Tree-sitter bindings and is not active.
 
 ### Testing
 
-Run the full test suite (including race detection) and static checks:
+Run the full test suite (including race detection), static checks, and build verification:
 
 ```bash
+go test ./...
 go test -race ./...
 go vet ./...
 go build ./...
