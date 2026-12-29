@@ -1,13 +1,15 @@
 package analyzer
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/swastik2828/CodeScope/internal/graph"
+	"github.com/swastik2828/CodeScope/internal/architecture"
+	"github.com/swastik2828/CodeScope/internal/config"
 	"github.com/swastik2828/CodeScope/internal/ir"
 	"github.com/swastik2828/CodeScope/internal/language"
 	"github.com/swastik2828/CodeScope/internal/language/golang"
@@ -42,14 +44,21 @@ func NewDefaultRegistry() (*language.Registry, error) {
 	return reg, nil
 }
 
-// BuildReport converts multi-language orchestrator output into the backward-compatible AnalysisReport.
+// BuildReport converts multi-language orchestrator output into the backward-compatible AnalysisReport
+// using default architecture configuration.
 func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.SourceMetadata) model.AnalysisReport {
+	defCfg := config.DefaultConfig()
+	return BuildReportWithConfig(context.Background(), target, repoRoot, output, srcMeta, defCfg.Architecture)
+}
+
+// BuildReportWithConfig builds an AnalysisReport with custom architecture analysis settings.
+// Reuses internal/architecture directly so dependency resolution, cycle detection, and findings
+// are never duplicated across engines.
+func BuildReportWithConfig(ctx context.Context, target, repoRoot string, output *AnalysisOutput, srcMeta model.SourceMetadata, archCfg config.ArchitectureConfig) model.AnalysisReport {
 	var fileNodes []model.FileNode
-	fileImports := make(map[string][]ir.Import, len(output.Files))
 	langStats := make(map[string]*model.Lang)
 	totalLines := 0
 	partial := output.Partial
-	goModule := readGoModulePath(repoRoot)
 
 	for _, f := range output.Files {
 		displayLang := displayLanguage(f.Language)
@@ -141,7 +150,6 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 			Diagnostics:  f.Diagnostics,
 		})
 
-		fileImports[f.Path] = f.Imports
 		st.Files++
 		st.Lines += total
 		st.Imports += len(f.Imports)
@@ -150,68 +158,95 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 		totalLines += total
 	}
 
-	// Build dependency edges across all languages.
-	edgeMap := make(map[string]bool)
+	if srcMeta.AnalyzedAt.IsZero() {
+		srcMeta.AnalyzedAt = time.Now().UTC()
+	}
+
+	// Run the unified Architecture Engine over the extracted IR.
+	archEngine := architecture.NewEngine()
+	archReport, err := archEngine.Analyze(ctx, architecture.AnalyzeInput{
+		Project:         target,
+		RepoRoot:        repoRoot,
+		Files:           output.Files,
+		DiscoveredFiles: output.Discovered,
+		SupportedFiles:  output.SupportedFiles,
+		FailedFiles:     len(output.Diagnostics),
+		SkippedFiles:    len(output.Skipped),
+		Config:          archCfg,
+		Now:             srcMeta.AnalyzedAt,
+	})
+	if err != nil {
+		// On cancellation or unexpected error, mark partial rather than panicking.
+		partial = true
+	}
+
 	var edges []model.Edge
-
-	addEdge := func(from, to, edgeType string) {
-		if from == to {
-			return
-		}
-		id := from + "->" + to
-		if edgeMap[id] {
-			return
-		}
-		edgeMap[id] = true
-		edges = append(edges, model.Edge{
-			ID:     id,
-			From:   from,
-			To:     to,
-			Type:   edgeType,
-			Weight: 1,
-		})
-	}
-
-	for _, src := range fileNodes {
-		// Intra-package connections for Go (preserves existing Go graph semantics).
-		if src.Language == "Go" {
-			for _, tgt := range fileNodes {
-				if tgt.Language == "Go" && src.Package == tgt.Package && filepath.Dir(src.Path) == filepath.Dir(tgt.Path) {
-					addEdge(src.Path, tgt.Path, "package")
-				}
-			}
-		}
-
-		// Import-based connections for all supported languages.
-		for _, imp := range fileImports[src.Path] {
-			targets := resolveImportTargets(src.Path, src.Language, imp, goModule, fileNodes)
-			for _, tgtPath := range targets {
-				addEdge(src.Path, tgtPath, "import")
-			}
-		}
-	}
-
-	graphEngine := graph.NewGraph()
-	for _, edge := range edges {
-		graphEngine.AddEdge(edge.From, edge.To, edge.Type, edge.Weight)
-	}
-	cycles := graphEngine.DetectCycles()
-
+	var rawCycles [][]string
 	var issues []model.Issue
-	for i, cycle := range cycles {
-		if len(cycle) > 1 {
+
+	if archReport != nil {
+		edgeSeen := make(map[string]struct{})
+		for _, e := range archReport.Graph.Edges {
+			if e.Resolution != architecture.ResolutionInternal {
+				continue
+			}
+			id := e.From + "->" + e.To
+			if _, dup := edgeSeen[id]; dup {
+				continue
+			}
+			edgeSeen[id] = struct{}{}
+			edges = append(edges, model.Edge{
+				ID:     id,
+				From:   e.From,
+				To:     e.To,
+				Type:   e.Type,
+				Weight: e.Weight,
+			})
+		}
+		sort.Slice(edges, func(i, j int) bool {
+			return edges[i].ID < edges[j].ID
+		})
+
+		hasModuleCycles := false
+		for _, c := range archReport.Cycles {
+			if c.Scope == "module" {
+				hasModuleCycles = true
+				break
+			}
+		}
+		for _, c := range archReport.Cycles {
+			if c.Scope == "module" || !hasModuleCycles {
+				rawCycles = append(rawCycles, c.AffectedNodes)
+			}
 			issues = append(issues, model.Issue{
-				ID:          fmt.Sprintf("cycle-%d", i+1),
-				Rule:        "Circular Dependency",
-				Severity:    "high",
-				Category:    "architecture",
-				File:        strings.Join(cycle, " -> "),
-				Description: fmt.Sprintf("Circular dependency detected involving files: %s", strings.Join(cycle, " -> ")),
+				ID:             c.ID,
+				Rule:           "Circular Dependency",
+				Severity:       c.Severity,
+				Category:       "cycle",
+				File:           strings.Join(c.RepresentativePath, " -> "),
+				Description:    c.Explanation,
+				Recommendation: c.Remediation,
+			})
+		}
+
+		for _, v := range archReport.Violations {
+			targetDesc := v.SourceFile
+			if targetDesc == "" {
+				targetDesc = v.AffectedModule
+			}
+			issues = append(issues, model.Issue{
+				ID:             v.ID,
+				Rule:           v.RuleName,
+				Severity:       v.Severity,
+				Category:       "architecture",
+				File:           targetDesc,
+				Description:    v.Explanation,
+				Recommendation: v.Remediation,
 			})
 		}
 	}
 
-	health := metrics.NewHealthEngine().Calculate(fileNodes, cycles)
+	health := metrics.NewHealthEngine().Calculate(fileNodes, rawCycles)
 
 	languagesSummary := make(map[string]model.Lang, len(langStats))
 	for lang, st := range langStats {
@@ -249,10 +284,6 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 		})
 	}
 
-	if srcMeta.AnalyzedAt.IsZero() {
-		srcMeta.AnalyzedAt = time.Now().UTC()
-	}
-
 	return model.AnalysisReport{
 		SchemaVersion: model.CurrentSchemaVersion,
 		Tool:          model.ToolMetadata{Name: model.ToolName, Version: model.ToolVersion},
@@ -269,6 +300,7 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 		Graph:             model.DependencyGraph{Edges: edges},
 		Issues:            issues,
 		Health:            health,
+		Architecture:      archReport,
 		Partial:           partial,
 		Diagnostics:       reportDiags,
 		Skipped:           reportSkipped,
@@ -277,137 +309,6 @@ func BuildReport(target, repoRoot string, output *AnalysisOutput, srcMeta model.
 		UnsupportedFiles:  output.UnsupportedFiles,
 		UnknownFiles:      output.UnknownFiles,
 	}
-}
-
-func readGoModulePath(repoRoot string) string {
-	if repoRoot == "" {
-		return ""
-	}
-	data, err := os.ReadFile(filepath.Join(repoRoot, "go.mod"))
-	if err != nil {
-		return ""
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "module ") {
-			mod := strings.TrimSpace(strings.TrimPrefix(trimmed, "module "))
-			return strings.Trim(mod, `"`)
-		}
-	}
-	return ""
-}
-
-func resolveImportTargets(srcPath, srcLang string, imp ir.Import, goModule string, files []model.FileNode) []string {
-	impSource := imp.Source
-	if impSource == "" {
-		return nil
-	}
-	cleanImp := filepath.ToSlash(impSource)
-	srcDir := filepath.ToSlash(filepath.Dir(srcPath))
-
-	switch srcLang {
-	case "Go":
-		for _, tgt := range files {
-			if tgt.Language != "Go" || tgt.Path == srcPath {
-				continue
-			}
-			tgtDir := filepath.ToSlash(filepath.Dir(tgt.Path))
-			if tgtDir == "." {
-				continue
-			}
-			if goModule != "" {
-				if cleanImp == goModule+"/"+tgtDir {
-					return []string{tgt.Path}
-				}
-				continue
-			}
-			if strings.HasSuffix(cleanImp, "/"+tgtDir) || cleanImp == tgtDir {
-				return []string{tgt.Path}
-			}
-		}
-	case "JavaScript", "TypeScript":
-		if !strings.HasPrefix(cleanImp, "./") && !strings.HasPrefix(cleanImp, "../") {
-			return nil
-		}
-		base := filepath.ToSlash(filepath.Clean(filepath.Join(srcDir, cleanImp)))
-		// Include NodeNext/ESM extension mapping (e.g. './util.js' -> './util.ts').
-		strippedBase := base
-		for _, pair := range [][2]string{
-			{".js", ".ts"}, {".jsx", ".tsx"}, {".mjs", ".mts"}, {".cjs", ".cts"},
-		} {
-			if strings.HasSuffix(base, pair[0]) {
-				strippedBase = strings.TrimSuffix(base, pair[0])
-				break
-			}
-		}
-		candidates := []string{
-			base,
-			strippedBase + ".ts", strippedBase + ".tsx", strippedBase + ".mts", strippedBase + ".cts",
-			strippedBase + ".js", strippedBase + ".jsx", strippedBase + ".mjs", strippedBase + ".cjs",
-			base + "/index.ts", base + "/index.tsx", base + "/index.js", base + "/index.jsx",
-		}
-		for _, cand := range candidates {
-			for _, tgt := range files {
-				if tgt.Path == cand && tgt.Path != srcPath {
-					return []string{tgt.Path}
-				}
-			}
-		}
-	case "Python":
-		dotCount := 0
-		for dotCount < len(cleanImp) && cleanImp[dotCount] == '.' {
-			dotCount++
-		}
-		trimmed := cleanImp[dotCount:]
-		relMod := strings.ReplaceAll(trimmed, ".", "/")
-
-		// Compute base directory for relative imports (`from . import x`, `from ..pkg import y`).
-		baseDir := srcDir
-		if dotCount > 1 {
-			for up := 1; up < dotCount; up++ {
-				baseDir = filepath.ToSlash(filepath.Dir(baseDir))
-			}
-		}
-
-		var candidates []string
-		if relMod != "" {
-			if dotCount > 0 {
-				base := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, relMod)))
-				candidates = append(candidates, base+".py", base+"/__init__.py")
-				for _, name := range imp.Names {
-					sub := filepath.ToSlash(filepath.Clean(filepath.Join(base, name)))
-					candidates = append(candidates, sub+".py", sub+"/__init__.py")
-				}
-			} else {
-				candidates = append(candidates, relMod+".py", relMod+"/__init__.py")
-				for _, name := range imp.Names {
-					candidates = append(candidates, relMod+"/"+name+".py", relMod+"/"+name+"/__init__.py")
-				}
-			}
-		} else if dotCount > 0 {
-			// `from . import helper, utils`
-			for _, name := range imp.Names {
-				sub := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, name)))
-				candidates = append(candidates, sub+".py", sub+"/__init__.py")
-			}
-		}
-
-		var targets []string
-		seen := make(map[string]bool)
-		for _, cand := range candidates {
-			for _, tgt := range files {
-				if tgt.Language != "Python" || tgt.Path == srcPath || seen[tgt.Path] {
-					continue
-				}
-				if tgt.Path == cand || (dotCount == 0 && strings.HasSuffix(tgt.Path, "/"+cand)) {
-					seen[tgt.Path] = true
-					targets = append(targets, tgt.Path)
-				}
-			}
-		}
-		return targets
-	}
-	return nil
 }
 
 func displayLanguage(id string) string {

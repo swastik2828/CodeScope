@@ -18,7 +18,7 @@ func GenerateViewer(report model.AnalysisReport, outputDir string, singleFile bo
 // GenerateReportFiles writes analysis.json and interactive HTML reports to outputDir.
 // When mirrorCodebase is true, reports are also mirrored to ./.codebase and ./.codebase/report.
 func GenerateReportFiles(report model.AnalysisReport, outputDir string, singleFile bool, mirrorCodebase bool) error {
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
+	if err := os.MkdirAll(outputDir, 0750); err != nil {
 		return fmt.Errorf("failed to create report directory: %w", err)
 	}
 
@@ -27,7 +27,6 @@ func GenerateReportFiles(report model.AnalysisReport, outputDir string, singleFi
 		return fmt.Errorf("failed to serialize analysis: %w", err)
 	}
 
-	// Always ensure report is generated in requested outputDir
 	var mainErr error
 	if singleFile {
 		mainErr = generateSingleFileReport(outputDir, jsonBytes)
@@ -35,22 +34,38 @@ func GenerateReportFiles(report model.AnalysisReport, outputDir string, singleFi
 		mainErr = generateStandardReport(outputDir, jsonBytes)
 	}
 
-	if mirrorCodebase {
-		// Mirror output to .codebase directory to satisfy .codebase reports
+	if mirrorCodebase && mainErr == nil {
 		codebaseDir := filepath.Join(".", ".codebase")
 		codebaseReportDir := filepath.Join(codebaseDir, "report")
-		_ = os.MkdirAll(codebaseDir, 0755)
-		_ = os.MkdirAll(codebaseReportDir, 0755)
-		if singleFile {
-			_ = generateSingleFileReport(codebaseDir, jsonBytes)
-			_ = generateSingleFileReport(codebaseReportDir, jsonBytes)
-		} else {
-			_ = generateStandardReport(codebaseDir, jsonBytes)
-			_ = generateStandardReport(codebaseReportDir, jsonBytes)
+		if err := os.MkdirAll(codebaseDir, 0750); err == nil {
+			if singleFile {
+				_ = generateSingleFileReport(codebaseDir, jsonBytes)
+			} else {
+				_ = generateStandardReport(codebaseDir, jsonBytes)
+			}
+		}
+		if err := os.MkdirAll(codebaseReportDir, 0750); err == nil {
+			if singleFile {
+				_ = generateSingleFileReport(codebaseReportDir, jsonBytes)
+			} else {
+				_ = generateStandardReport(codebaseReportDir, jsonBytes)
+			}
 		}
 	}
 
 	return mainErr
+}
+
+// GenerateJSONOnly writes analysis.json without generating HTML files.
+func GenerateJSONOnly(report model.AnalysisReport, outputDir string) error {
+	if err := os.MkdirAll(outputDir, 0750); err != nil {
+		return fmt.Errorf("failed to create report directory: %w", err)
+	}
+	jsonBytes, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to serialize analysis: %w", err)
+	}
+	return os.WriteFile(filepath.Join(outputDir, "analysis.json"), jsonBytes, 0640)
 }
 
 // safeJSONForScript prevents embedded JSON strings containing `</script>` from breaking HTML parsing.
@@ -72,19 +87,21 @@ func generateStandardReport(outputDir string, jsonBytes []byte) error {
 }
 
 func generateSingleFileReport(outputDir string, jsonBytes []byte) error {
-	// Also write analysis.json alongside standalone HTML so both formats are available locally.
 	jsonPath := filepath.Join(outputDir, "analysis.json")
-	_ = os.WriteFile(jsonPath, jsonBytes, 0644)
+	if err := os.WriteFile(jsonPath, jsonBytes, 0640); err != nil {
+		return fmt.Errorf("failed to write analysis.json: %w", err)
+	}
 
 	dataScript := fmt.Sprintf("const analysisData = %s;\ninitApp(analysisData);", safeJSONForScript(jsonBytes))
 	htmlContent := getHTMLTemplate(dataScript)
 
 	htmlPath := filepath.Join(outputDir, "codescope-report.html")
-	_ = os.WriteFile(htmlPath, []byte(htmlContent), 0644)
+	if err := os.WriteFile(htmlPath, []byte(htmlContent), 0640); err != nil {
+		return fmt.Errorf("failed to write codescope-report.html: %w", err)
+	}
 
-	// Also write index.html for convenient viewing
 	indexPath := filepath.Join(outputDir, "index.html")
-	return os.WriteFile(indexPath, []byte(htmlContent), 0644)
+	return os.WriteFile(indexPath, []byte(htmlContent), 0640)
 }
 
 func getHTMLTemplate(dataInjectionScript string) string {
@@ -434,10 +451,11 @@ func getHTMLTemplate(dataInjectionScript string) string {
 <body>
     <div id="sidebar">
         <h1 class="gradient-text">CodeScope</h1>
-        <div class="nav-item active" onclick="switchView('overview')">📊 Overview Dashboard</div>
-        <div class="nav-item" onclick="switchView('architecture')">🌐 Connection Graphics</div>
-        <div class="nav-item" onclick="switchView('files')">📁 File Explorer</div>
-        <div class="nav-item" onclick="switchView('issues')">⚠️ Issues & Risk</div>
+        <div class="nav-item active" data-view="overview" onclick="switchView('overview')">📊 Overview Dashboard</div>
+        <div class="nav-item" data-view="arch-intel" onclick="switchView('arch-intel')">🏗️ Architecture Analysis</div>
+        <div class="nav-item" data-view="architecture" onclick="switchView('architecture')">🌐 Connection Graphics</div>
+        <div class="nav-item" data-view="files" onclick="switchView('files')">📁 File Explorer</div>
+        <div class="nav-item" data-view="issues" onclick="switchView('issues')">⚠️ Issues & Risk</div>
         <div id="sidebar-actions">
             <button class="btn sidebar-btn" onclick="downloadHTMLReport()">⬇️ Download HTML</button>
             <button class="btn sidebar-btn" onclick="downloadJSONReport()">⬇️ Download JSON</button>
@@ -462,6 +480,47 @@ func getHTMLTemplate(dataInjectionScript string) string {
             <div class="glass-panel">
                 <h3 style="margin-top: 0; color: var(--theme-accent)">Quick Start File-to-File Explorer</h3>
                 <p style="color: var(--text-secondary); margin-bottom: 0;">Click on "Connection Graphics" tab, a language chip above, or any file in "File Explorer" to visually explore incoming and outgoing file dependencies.</p>
+            </div>
+        </div>
+
+        <div id="arch-intel" class="view-section">
+            <h2 class="gradient-text">Advanced Architecture Analysis</h2>
+            <div id="arch-empty-notice" class="glass-panel" style="display:none; color:var(--text-secondary);">No advanced architecture report data is embedded in this report.</div>
+            <div id="arch-intel-content">
+                <div class="dashboard-grid" id="arch-health-cards"></div>
+                <div class="glass-panel" style="margin-bottom:1.5rem;">
+                    <h3 style="margin-top:0; color:var(--theme-accent);">Architecture Health Breakdown</h3>
+                    <div id="arch-health-categories"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem;">
+                    <h3 style="margin-top:0; color:var(--theme-accent);">Prioritized Recommendations</h3>
+                    <div id="arch-recommendations"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem;">
+                    <h3 style="margin-top:0; color:var(--theme-accent);">Circular Dependencies &amp; Representative Chains</h3>
+                    <div id="arch-cycles"></div>
+                    <div id="arch-chains" style="margin-top:1rem;"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem; overflow-x:auto;">
+                    <h3 style="margin-top:0; color:var(--theme-accent);">Module Coupling &amp; Cohesion</h3>
+                    <div id="arch-coupling-cohesion"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem;">
+                    <h3 style="margin-top:0; color:var(--theme-accent);">Detected Architectural Layers</h3>
+                    <div id="arch-layers"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem;">
+                    <h3 style="margin-top:0; color:#fb7185;">Architectural Violations</h3>
+                    <div id="arch-violations"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem; overflow-x:auto;">
+                    <h3 style="margin-top:0; color:#fbbf24;">Complexity &amp; Coupling Risk Hotspots</h3>
+                    <div id="arch-hotspots"></div>
+                </div>
+                <div class="glass-panel" style="margin-bottom:1.5rem; overflow-x:auto;">
+                    <h3 style="margin-top:0; color:var(--text-secondary);">Isolated &amp; Entry-Point Components</h3>
+                    <div id="arch-isolated"></div>
+                </div>
             </div>
         </div>
 
@@ -718,6 +777,7 @@ func getHTMLTemplate(dataInjectionScript string) string {
             applyLanguageTheme(defaultThemeLang);
 
             renderOverview(langStats);
+            renderArchitectureIntel();
             renderFiles();
             renderEdgesTable();
             renderIssues();
@@ -736,7 +796,8 @@ func getHTMLTemplate(dataInjectionScript string) string {
             
             const navItems = document.querySelectorAll('.nav-item');
             for (let item of navItems) {
-                if (item.innerText.toLowerCase().includes(viewId.split('-')[0])) {
+                const dv = item.getAttribute('data-view');
+                if (dv === viewId || (viewId === 'file-detail' && dv === 'files')) {
                     item.classList.add('active');
                 }
             }
@@ -764,6 +825,106 @@ func getHTMLTemplate(dataInjectionScript string) string {
                 btnGraph.classList.remove('active');
                 btnTable.classList.add('active');
             }
+        }
+
+        function renderArchitectureIntel() {
+            const arch = globalData && globalData.architecture;
+            const emptyEl = document.getElementById('arch-empty-notice');
+            const contentEl = document.getElementById('arch-intel-content');
+            if (!arch) {
+                if (emptyEl) emptyEl.style.display = 'block';
+                if (contentEl) contentEl.style.display = 'none';
+                return;
+            }
+            if (emptyEl) emptyEl.style.display = 'none';
+            if (contentEl) contentEl.style.display = 'block';
+
+            const ah = arch.architecture_health || {};
+            const gs = arch.graphSummary || {};
+            const cov = arch.coverage || {};
+            const score = typeof ah.score === 'number' ? ah.score : 0;
+            const scoreColor = score >= 80 ? '#10b981' : (score >= 55 ? '#f59e0b' : '#f43f5e');
+            const covPct = typeof cov.overallCoverage === 'number' ? Math.round(cov.overallCoverage * 100) : 0;
+
+            document.getElementById('arch-health-cards').innerHTML =
+                '<div class="glass-panel stat-card" style="border-color:' + hexToRgba(scoreColor, 0.5) + ';">' +
+                    '<h3>Architecture Health</h3>' +
+                    '<p class="value" style="color:' + scoreColor + ';">' + score + '<span style="font-size:1.1rem; color:var(--text-secondary);"> / 100</span></p>' +
+                    '<div class="health-bar-track"><div class="health-bar-fill" style="width:' + score + '%; background:' + scoreColor + ';"></div></div>' +
+                    '<div class="stat-subtext">' + escapeHtml(ah.rating || 'N/A') + ' • Confidence: ' + escapeHtml(ah.confidence || 'Low') + '</div>' +
+                '</div>' +
+                '<div class="glass-panel stat-card"><h3>Data Coverage</h3><p class="value">' + covPct + '%</p><div class="stat-subtext">' + (cov.analyzedFiles || 0) + '/' + (cov.supportedFiles || 0) + ' supported files</div></div>' +
+                '<div class="glass-panel stat-card"><h3>Dependency Counts</h3><p class="value">' + (gs.internalDependencies || 0) + '</p><div class="stat-subtext">Ext: ' + (gs.externalDependencies || 0) + ' • Std: ' + (gs.stdlibDependencies || 0) + ' • Unres: ' + (gs.unresolvedDependencies || 0) + '</div></div>' +
+                '<div class="glass-panel stat-card"><h3>Cycles &amp; Violations</h3><p class="value" style="color:' + (((arch.cycles || []).length + (arch.violations || []).length) > 0 ? '#f43f5e' : '#10b981') + ';">' + (arch.cycles || []).length + ' / ' + (arch.violations || []).length + '</p><div class="stat-subtext">Cycles / Boundary Violations</div></div>';
+
+            const breakdown = ah.breakdown || [];
+            document.getElementById('arch-health-categories').innerHTML = breakdown.length ?
+                breakdown.map(b => {
+                    const col = b.score >= 80 ? '#10b981' : (b.score >= 55 ? '#f59e0b' : '#f43f5e');
+                    const ev = (b.evidence || []).map(e => '<div style="font-size:0.8rem; color:var(--text-secondary);">• ' + escapeHtml(e) + '</div>').join('');
+                    return '<div style="margin-bottom:0.9rem;">' +
+                        '<div style="display:flex; justify-content:space-between; font-size:0.9rem;"><strong>' + escapeHtml(b.category.replace(/_/g, ' ')) + '</strong><span style="color:' + col + '; font-weight:600;">' + b.score + '/100 (weight ' + Math.round((b.weight || 0) * 100) + '%)</span></div>' +
+                        '<div class="health-bar-track"><div class="health-bar-fill" style="width:' + b.score + '%; background:' + col + ';"></div></div>' +
+                        ev + '</div>';
+                }).join('') : '<p style="color:var(--text-secondary); margin:0;">No category breakdown available.</p>';
+
+            const recs = arch.recommendations || [];
+            document.getElementById('arch-recommendations').innerHTML = recs.length ?
+                recs.map(r => '<div style="border-left:3px solid var(--theme-accent); padding:0.5rem 0.9rem; margin-bottom:0.75rem; background:rgba(15,23,42,0.45); border-radius:0 8px 8px 0;">' +
+                    '<div style="font-weight:600;">#' + r.priority + ' ' + escapeHtml(r.title) + ' <span class="badge">' + escapeHtml(r.severity) + '</span></div>' +
+                    '<div style="font-size:0.85rem; color:var(--text-secondary); margin:0.25rem 0;">' + escapeHtml(r.rationale) + '</div>' +
+                    '<div style="font-size:0.85rem;"><strong>Action:</strong> ' + escapeHtml(r.action) + '</div></div>').join('') :
+                '<p style="color:#10b981; margin:0;">✅ No urgent architectural remediations recommended.</p>';
+
+            const cycles = arch.cycles || [];
+            document.getElementById('arch-cycles').innerHTML = cycles.length ?
+                cycles.map(c => '<div style="margin-bottom:0.75rem; padding:0.65rem 0.9rem; border-radius:8px; border:1px solid rgba(244,63,94,0.35); background:rgba(244,63,94,0.08);">' +
+                    '<strong>[' + escapeHtml(c.scope) + '] ' + escapeHtml(c.severity.toUpperCase()) + '</strong> — ' + c.nodeCount + ' nodes, ' + c.internalEdgeCount + ' internal edges<br/>' +
+                    '<code style="font-size:0.8rem;">' + escapeHtml((c.representativePath || []).join(' → ')) + '</code>' +
+                    '<div style="font-size:0.8rem; color:var(--text-secondary); margin-top:0.25rem;">' + escapeHtml(c.remediation) + '</div></div>').join('') :
+                '<p style="color:#10b981; margin:0;">✅ No circular dependencies detected.</p>';
+
+            const chains = arch.dependencyChains || [];
+            document.getElementById('arch-chains').innerHTML = chains.length ?
+                '<h4 style="margin:0.8rem 0 0.4rem 0; color:var(--text-secondary);">Representative Dependency Chains</h4>' +
+                chains.slice(0, 8).map(ch => '<div style="font-family:monospace; font-size:0.8rem; margin-bottom:0.35rem; color:var(--neon-cyan);">' + escapeHtml((ch.nodes || []).join(' → ')) + '</div>').join('') : '';
+
+            const coup = arch.coupling || [];
+            const cohMap = {};
+            (arch.cohesion || []).forEach(c => { cohMap[c.module] = c; });
+            document.getElementById('arch-coupling-cohesion').innerHTML = coup.length ?
+                '<table><thead><tr><th>Module</th><th>Ca</th><th>Ce</th><th>Instability</th><th>Conc.</th><th>Cohesion</th><th>Conf.</th><th>Flags</th></tr></thead><tbody>' +
+                coup.map(c => {
+                    const ch = cohMap[c.module] || {};
+                    const inst = (c.instability === null || c.instability === undefined) ? 'n/a' : c.instability.toFixed(2);
+                    const cohVal = typeof ch.cohesionIndicator === 'number' ? ch.cohesionIndicator.toFixed(2) : 'n/a';
+                    return '<tr><td style="font-family:monospace;">' + escapeHtml(c.module) + '</td><td>' + c.afferentCoupling + '</td><td>' + c.efferentCoupling + '</td><td>' + inst + '</td><td>' + Math.round((c.concentration || 0) * 100) + '%</td><td>' + cohVal + '</td><td>' + escapeHtml(ch.confidence || 'Low') + '</td><td>' + escapeHtml((c.flags || []).join(', ') || '—') + '</td></tr>';
+                }).join('') + '</tbody></table>' : '<p style="color:var(--text-secondary); margin:0;">No module metrics available.</p>';
+
+            const lsum = arch.layerSummary || [];
+            document.getElementById('arch-layers').innerHTML = lsum.length ?
+                lsum.map(l => '<div style="margin-bottom:0.5rem;"><span class="badge">' + escapeHtml(l.layer) + ' (' + l.count + ')</span> <span style="font-family:monospace; font-size:0.8rem; color:var(--text-secondary);">' + escapeHtml((l.modules || []).join(', ')) + '</span></div>').join('') :
+                '<p style="color:var(--text-secondary); margin:0;">No layers inferred.</p>';
+
+            const viols = arch.violations || [];
+            document.getElementById('arch-violations').innerHTML = viols.length ?
+                viols.map(v => '<div style="margin-bottom:0.7rem; padding:0.65rem 0.9rem; border-radius:8px; border:1px solid rgba(244,63,94,0.35); background:rgba(15,23,42,0.5);">' +
+                    '<strong>' + escapeHtml(v.ruleName) + '</strong> <span class="badge">' + escapeHtml(v.severity) + '</span> <span class="badge">' + escapeHtml(v.ruleId) + '</span><br/>' +
+                    '<div style="font-size:0.82rem; color:var(--text-secondary); margin-top:0.25rem;">' + escapeHtml(v.explanation) + '</div>' +
+                    '<div style="font-size:0.8rem;"><strong>Actual:</strong> <code>' + escapeHtml(v.actualRelation) + '</code> • <strong>Fix:</strong> ' + escapeHtml(v.remediation) + '</div></div>').join('') :
+                '<p style="color:#10b981; margin:0;">✅ No architectural violations detected.</p>';
+
+            const hotspots = (arch.hotspots || []).slice(0, 15);
+            document.getElementById('arch-hotspots').innerHTML = hotspots.length ?
+                '<table><thead><tr><th>File</th><th>Risk</th><th>Category</th><th>Cyclo.</th><th>LOC</th><th>Fan-In/Out</th><th>Cycle</th><th>Next Action</th></tr></thead><tbody>' +
+                hotspots.map(h => '<tr><td style="font-family:monospace;">' + escapeHtml(h.path) + '</td><td><strong>' + h.riskScore.toFixed(1) + '</strong></td><td>' + escapeHtml(h.riskCategory) + '</td><td>' + (h.metrics ? h.metrics.cyclomaticComplexity : 0) + '</td><td>' + (h.metrics ? h.metrics.lines : 0) + '</td><td>' + (h.metrics ? h.metrics.fanIn : 0) + '/' + (h.metrics ? h.metrics.fanOut : 0) + '</td><td>' + (h.metrics && h.metrics.inCycle ? 'Yes' : 'No') + '</td><td style="font-size:0.8rem;">' + escapeHtml(h.nextAction) + '</td></tr>').join('') +
+                '</tbody></table>' : '<p style="color:var(--text-secondary); margin:0;">No hotspots identified.</p>';
+
+            const iso = arch.isolatedComponents || [];
+            document.getElementById('arch-isolated').innerHTML = iso.length ?
+                '<table><thead><tr><th>Module</th><th>Label</th><th>Fan-In/Out</th><th>Reachable</th><th>Confidence</th><th>Explanation</th></tr></thead><tbody>' +
+                iso.map(i => '<tr><td style="font-family:monospace;">' + escapeHtml(i.module) + '</td><td><span class="badge">' + escapeHtml(i.label) + '</span></td><td>' + i.fanIn + '/' + i.fanOut + '</td><td>' + (i.reachable ? 'Yes' : 'No') + '</td><td>' + escapeHtml(i.confidence) + '</td><td style="font-size:0.8rem;">' + escapeHtml(i.explanation) + '</td></tr>').join('') +
+                '</tbody></table>' : '<p style="color:var(--text-secondary); margin:0;">No isolated or entry-point modules flagged.</p>';
         }
 
         function renderOverview(langStats) {
@@ -1093,8 +1254,26 @@ func getHTMLTemplate(dataInjectionScript string) string {
             resizeCanvas();
             window.addEventListener('resize', resizeCanvas);
 
-            const fileList = globalData.files || [];
+            const allFileList = globalData.files || [];
             const rawEdges = globalData.graph && globalData.graph.edges ? globalData.graph.edges : [];
+            const MAX_RENDER_NODES = 250;
+            let fileList = allFileList;
+            if (allFileList.length > MAX_RENDER_NODES) {
+                const deg = new Map();
+                rawEdges.forEach(e => {
+                    deg.set(e.from, (deg.get(e.from) || 0) + 1);
+                    deg.set(e.to, (deg.get(e.to) || 0) + 1);
+                });
+                fileList = allFileList.slice().sort((a, b) => (deg.get(b.path) || 0) - (deg.get(a.path) || 0)).slice(0, MAX_RENDER_NODES);
+                const legend = document.getElementById('graph-legend');
+                if (legend && !document.getElementById('graph-trunc-notice')) {
+                    const notice = document.createElement('div');
+                    notice.id = 'graph-trunc-notice';
+                    notice.style.cssText = 'margin-top:0.5rem; font-size:0.7rem; color:#fbbf24;';
+                    notice.textContent = 'Showing top ' + MAX_RENDER_NODES + ' of ' + allFileList.length + ' nodes by connectivity (full graph in JSON).';
+                    legend.appendChild(notice);
+                }
+            }
 
             // Build Nodes
             const total = fileList.length;

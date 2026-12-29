@@ -8,15 +8,26 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/swastik2828/CodeScope/internal/config"
 )
 
+var (
+	reValidRepoSegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	reValidBranch      = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+)
+
+const (
+	defaultMaxArchiveDownloadBytes = 200 * 1024 * 1024 // 200 MiB safety cap for ZIP downloads
+)
+
 type GitHubResolver struct {
 	Token  string
 	Branch string
+	Limits config.ResourceLimits
 }
 
 func NewGitHubResolver(token string) *GitHubResolver {
@@ -27,7 +38,7 @@ func NewGitHubResolverWithBranch(token, branch string) *GitHubResolver {
 	return &GitHubResolver{Token: token, Branch: branch}
 }
 
-// ParseTarget extracts owner, repo name, and optional branch from a repository specification string.
+// ParseTarget extracts and validates owner, repo name, and optional branch from a repository specification string.
 func ParseTarget(target string) (owner, repo, branch string, err error) {
 	clean := strings.TrimSpace(target)
 	if idx := strings.IndexAny(clean, "?#"); idx >= 0 {
@@ -49,11 +60,32 @@ func ParseTarget(target string) (owner, repo, branch string, err error) {
 	owner = parts[0]
 	repo = parts[1]
 
+	if !isSafeRepoSegment(owner) || !isSafeRepoSegment(repo) {
+		return "", "", "", fmt.Errorf("invalid github repository identifier %q", target)
+	}
+
 	if len(parts) >= 4 && parts[2] == "tree" {
 		branch = strings.Join(parts[3:], "/")
+		if !isSafeBranch(branch) {
+			return "", "", "", fmt.Errorf("invalid git branch name %q", branch)
+		}
 	}
 
 	return owner, repo, branch, nil
+}
+
+func isSafeRepoSegment(s string) bool {
+	if s == "" || s == "." || s == ".." || strings.HasPrefix(s, "-") {
+		return false
+	}
+	return reValidRepoSegment.MatchString(s)
+}
+
+func isSafeBranch(b string) bool {
+	if b == "" || strings.HasPrefix(b, "-") || strings.Contains(b, "..") || strings.ContainsRune(b, '\x00') {
+		return false
+	}
+	return reValidBranch.MatchString(b)
 }
 
 func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedRepository, error) {
@@ -63,7 +95,11 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	}
 
 	branch := r.Branch
-	if branch == "" {
+	if branch != "" {
+		if !isSafeBranch(branch) {
+			return nil, fmt.Errorf("invalid git branch name %q", branch)
+		}
+	} else {
 		branch = parsedBranch
 	}
 
@@ -73,25 +109,23 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	}
 
 	repoURL := fmt.Sprintf("https://github.com/%s/%s.git", owner, repo)
-
 	targetCloneDir := filepath.Join(tempDir, "repo")
 
-	// Strategy 1: Git clone
+	// Strategy 1: Git clone (with '--' separator to prevent flag injection).
 	cloneSuccess := false
 	if _, lookErr := exec.LookPath("git"); lookErr == nil {
 		args := []string{"clone", "--depth", "1", "--single-branch"}
 		if branch != "" {
-			args = append(args, "-b", branch)
+			args = append(args, "--branch", branch)
 		}
-		args = append(args, repoURL, targetCloneDir)
+		args = append(args, "--", repoURL, targetCloneDir)
 
 		cmd := exec.CommandContext(ctx, "git", args...)
 		if err := cmd.Run(); err == nil {
 			cloneSuccess = true
 		} else if branch != "" {
-			// Fall back to cloning the repository's default branch if the requested branch was not found.
 			_ = os.RemoveAll(targetCloneDir)
-			cmdFallback := exec.CommandContext(ctx, "git", "clone", "--depth", "1", repoURL, targetCloneDir)
+			cmdFallback := exec.CommandContext(ctx, "git", "clone", "--depth", "1", "--", repoURL, targetCloneDir)
 			if cmdFallback.Run() == nil {
 				cloneSuccess = true
 				branch = ""
@@ -111,12 +145,12 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 				"branch":     branch,
 			},
 			Cleanup: func() {
-				os.RemoveAll(tempDir)
+				_ = os.RemoveAll(tempDir)
 			},
 		}, nil
 	}
 
-	// Strategy 2: Download Zip archive over HTTP
+	// Strategy 2: Download Zip archive over HTTP with bounded body read.
 	var branchesToTry []string
 	if branch != "" {
 		branchesToTry = append(branchesToTry, branch)
@@ -126,6 +160,11 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	}
 	if branch != "master" {
 		branchesToTry = append(branchesToTry, "master")
+	}
+
+	maxDownload := r.Limits.MaxRepositorySize
+	if maxDownload <= 0 || maxDownload > defaultMaxArchiveDownloadBytes {
+		maxDownload = defaultMaxArchiveDownloadBytes
 	}
 
 	var zipBytes []byte
@@ -138,13 +177,13 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 
 	for _, b := range branchesToTry {
 		zipURL := fmt.Sprintf("https://github.com/%s/%s/archive/refs/heads/%s.zip", owner, repo, b)
-		zipBytes, downloadErr = downloadFile(ctx, zipURL, token)
+		zipBytes, downloadErr = downloadFile(ctx, zipURL, token, maxDownload)
 		if downloadErr == nil {
 			branch = b
 			break
 		}
 		apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/zipball/%s", owner, repo, b)
-		zipBytes, downloadErr = downloadFile(ctx, apiURL, token)
+		zipBytes, downloadErr = downloadFile(ctx, apiURL, token, maxDownload)
 		if downloadErr == nil {
 			branch = b
 			break
@@ -152,30 +191,36 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 	}
 
 	if downloadErr != nil || len(zipBytes) == 0 {
-		os.RemoveAll(tempDir)
+		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("failed to fetch github repository %s/%s via git or zip download: %v", owner, repo, downloadErr)
 	}
 
 	zipFilePath := filepath.Join(tempDir, "repo.zip")
-	if err := os.WriteFile(zipFilePath, zipBytes, 0644); err != nil {
-		os.RemoveAll(tempDir)
+	if err := os.WriteFile(zipFilePath, zipBytes, 0600); err != nil {
+		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("failed to save repository zip file: %w", err)
 	}
 
 	extractDir := filepath.Join(tempDir, "src")
-	if err := os.MkdirAll(extractDir, 0755); err != nil {
-		os.RemoveAll(tempDir)
+	if err := os.MkdirAll(extractDir, 0750); err != nil {
+		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("failed to create extract directory: %w", err)
 	}
 
-	extractor := NewSafeExtractor(config.ResourceLimits{
-		MaxFiles:          100000,
-		MaxFileSize:       10 * 1024 * 1024,
-		MaxRepositorySize: 500 * 1024 * 1024,
-	})
+	limits := r.Limits
+	if limits.MaxFiles <= 0 {
+		limits.MaxFiles = 100000
+	}
+	if limits.MaxFileSize <= 0 {
+		limits.MaxFileSize = 10 * 1024 * 1024
+	}
+	if limits.MaxRepositorySize <= 0 {
+		limits.MaxRepositorySize = 500 * 1024 * 1024
+	}
 
+	extractor := NewSafeExtractor(limits)
 	if err := extractor.Extract(zipFilePath, extractDir); err != nil {
-		os.RemoveAll(tempDir)
+		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("failed to extract repository zip: %w", err)
 	}
 
@@ -193,12 +238,12 @@ func (r *GitHubResolver) Resolve(ctx context.Context, target string) (*ResolvedR
 			"branch":     branch,
 		},
 		Cleanup: func() {
-			os.RemoveAll(tempDir)
+			_ = os.RemoveAll(tempDir)
 		},
 	}, nil
 }
 
-func downloadFile(ctx context.Context, url, token string) ([]byte, error) {
+func downloadFile(ctx context.Context, url, token string, maxBytes int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -219,5 +264,12 @@ func downloadFile(ctx context.Context, url, token string) ([]byte, error) {
 		return nil, fmt.Errorf("HTTP GET %s returned status %d", url, resp.StatusCode)
 	}
 
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("archive download exceeded size limit of %d bytes", maxBytes)
+	}
+	return data, nil
 }

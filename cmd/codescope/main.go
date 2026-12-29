@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Expected 'analyze' or 'report' subcommands")
+		fmt.Println("Expected 'analyze', 'architecture', or 'report' subcommands")
 		os.Exit(1)
 	}
 
@@ -41,12 +41,16 @@ func main() {
 			os.Exit(1)
 		}
 
-		runAnalysis(target, branch, ciMode, format, outDir)
+		runAnalysis(target, branch, ciMode, format, outDir, "", "")
+	case "architecture":
+		if err := runArchitectureCommand(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
 	case "report":
-		// Handle report viewing logic
 		fmt.Println("Opening latest report...")
 	default:
-		fmt.Println("Expected 'analyze' or 'report' subcommands")
+		fmt.Println("Expected 'analyze', 'architecture', or 'report' subcommands")
 		os.Exit(1)
 	}
 }
@@ -60,26 +64,7 @@ func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format
 	outPtr := analyzeCmd.String("out", "", "Local output directory for analysis.json and HTML report")
 	analyzeCmd.StringVar(outPtr, "o", "", "Alias for --out")
 
-	// Reorder so flags placed after the positional target are still parsed.
-	var flagArgs, posArgs []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			posArgs = append(posArgs, args[i+1:]...)
-			break
-		}
-		if strings.HasPrefix(arg, "-") && arg != "-" {
-			flagArgs = append(flagArgs, arg)
-			name := strings.TrimLeft(arg, "-")
-			if !strings.Contains(name, "=") && name != "ci" && i+1 < len(args) {
-				i++
-				flagArgs = append(flagArgs, args[i])
-			}
-		} else {
-			posArgs = append(posArgs, arg)
-		}
-	}
-
+	flagArgs, posArgs := reorderFlagArgs(args, map[string]bool{"ci": true})
 	if err := analyzeCmd.Parse(flagArgs); err != nil {
 		return "", "", false, "", "", err
 	}
@@ -94,7 +79,6 @@ func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format
 		target = strings.TrimSpace(posArgs[0])
 	}
 
-	// Check format flag validity
 	switch format {
 	case "html", "html-single", "json":
 	default:
@@ -102,6 +86,28 @@ func parseAnalyzeArgs(args []string) (target, branch string, ciMode bool, format
 	}
 
 	return target, *branchPtr, *ciPtr, format, expandHomeDir(*outPtr), nil
+}
+
+// reorderFlagArgs moves flags before positional arguments so flags placed after a target are parsed.
+func reorderFlagArgs(args []string, boolFlags map[string]bool) (flagArgs, posArgs []string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			posArgs = append(posArgs, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" {
+			flagArgs = append(flagArgs, arg)
+			name := strings.TrimLeft(arg, "-")
+			if !strings.Contains(name, "=") && !boolFlags[name] && i+1 < len(args) {
+				i++
+				flagArgs = append(flagArgs, args[i])
+			}
+		} else {
+			posArgs = append(posArgs, arg)
+		}
+	}
+	return flagArgs, posArgs
 }
 
 func expandHomeDir(path string) string {
@@ -141,18 +147,38 @@ func isGitHubRepoTarget(target string) bool {
 	return true
 }
 
-func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+func loadRepoConfig(explicitPath, repoRoot string) (*config.Config, error) {
+	if explicitPath != "" {
+		return config.LoadConfig(explicitPath)
+	}
+	if repoRoot != "" {
+		candidate := filepath.Join(repoRoot, ".codescope.yaml")
+		if _, err := os.Stat(candidate); err == nil {
+			return config.LoadConfig(candidate)
+		}
+	}
+	return config.LoadConfig(".codescope.yaml")
+}
+
+func executePipeline(ctx context.Context, target, branch, configPath string) (*analyzer.AnalysisOutput, model.AnalysisReport, *config.Config, error) {
+	preCfg := config.DefaultConfig()
+	if configPath != "" {
+		if loaded, err := config.LoadConfig(configPath); err == nil {
+			preCfg = loaded
+		} else {
+			return nil, model.AnalysisReport{}, nil, err
+		}
+	} else if loaded, err := config.LoadConfig(".codescope.yaml"); err == nil {
+		preCfg = loaded
+	}
 
 	var resolver source.Resolver
-
-	isGitHubTarget := isGitHubRepoTarget(target)
-
 	srcType := "local"
-	if isGitHubTarget {
+	if isGitHubRepoTarget(target) {
 		srcType = "github"
-		resolver = source.NewGitHubResolverWithBranch("", branch)
+		gh := source.NewGitHubResolverWithBranch("", branch)
+		gh.Limits = preCfg.Limits
+		resolver = gh
 		if branch != "" {
 			fmt.Printf("Resolving remote repository: %s (branch: %s)...\n", target, branch)
 		} else {
@@ -165,34 +191,30 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 
 	repo, err := resolver.Resolve(ctx, target)
 	if err != nil {
-		fmt.Printf("Error resolving repository: %v\n", err)
-		os.Exit(1)
+		return nil, model.AnalysisReport{}, nil, fmt.Errorf("error resolving repository: %w", err)
 	}
 	defer repo.Cleanup()
 
-	// 1. Load Configuration
-	cfg, err := config.LoadConfig(".codescope.yaml")
+	cfg, err := loadRepoConfig(configPath, repo.Path)
 	if err != nil {
-		fmt.Printf("Warning: Failed to load config, using defaults: %v\n", err)
-		cfg = &config.Config{
-			Ignore: []string{".git", "node_modules", "vendor", "dist", "build"},
-		}
+		return nil, model.AnalysisReport{}, nil, fmt.Errorf("error loading config: %w", err)
 	}
 
-	// 2. Register supported language adapters
 	registry, err := analyzer.NewDefaultRegistry()
 	if err != nil {
-		fmt.Printf("Error initializing language registry: %v\n", err)
-		os.Exit(1)
+		return nil, model.AnalysisReport{}, nil, fmt.Errorf("error initializing language registry: %w", err)
 	}
 
-	// 3. Discover repository files (respecting ignore rules, symlinks, and max file count)
 	fmt.Println("Scanning repository structure...")
 	var filePaths []string
-	var maxFiles int
-	if cfg != nil {
-		maxFiles = cfg.Limits.MaxFiles
-	}
+	var totalBytes int64
+	maxFiles := cfg.Limits.MaxFiles
+	maxRepoSize := cfg.Limits.MaxRepositorySize
+	maxFileSize := cfg.Limits.MaxFileSize
+
+	combinedIgnores := append([]string(nil), cfg.Ignore...)
+	combinedIgnores = append(combinedIgnores, cfg.Architecture.ExcludeDirs...)
+	combinedIgnores = append(combinedIgnores, cfg.Architecture.ExcludeFiles...)
 
 	walkErr := filepath.Walk(repo.Path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -217,13 +239,13 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 		}
 
 		if info.IsDir() {
-			if scanner.IsIgnored(cleanPath, cfg.Ignore) {
+			if scanner.IsIgnored(cleanPath, combinedIgnores) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 
-		if scanner.IsIgnored(cleanPath, cfg.Ignore) {
+		if scanner.IsIgnored(cleanPath, combinedIgnores) {
 			return nil
 		}
 
@@ -232,29 +254,46 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 			return filepath.SkipAll
 		}
 
+		if maxFileSize > 0 && info.Size() > maxFileSize {
+			fmt.Printf("Warning: Skipping %s (%d bytes exceeds max_file_size %d).\n", cleanPath, info.Size(), maxFileSize)
+			return nil
+		}
+
+		if maxRepoSize > 0 {
+			totalBytes += info.Size()
+			if totalBytes > maxRepoSize {
+				fmt.Printf("Warning: Reached max repository size limit (%d bytes); remaining files skipped.\n", maxRepoSize)
+				return filepath.SkipAll
+			}
+		}
+
 		filePaths = append(filePaths, cleanPath)
 		return nil
 	})
 	if walkErr != nil {
-		fmt.Printf("Error scanning repository: %v\n", walkErr)
-		os.Exit(1)
+		return nil, model.AnalysisReport{}, nil, fmt.Errorf("error scanning repository: %w", walkErr)
 	}
 
-	// 4. Run the unified multi-language orchestrator
-	workers := 0
-	var maxFileSize int64
-	if cfg != nil {
-		workers = cfg.Limits.Workers
-		maxFileSize = cfg.Limits.MaxFileSize
-	}
-
-	orch := analyzer.NewOrchestrator(registry, workers, 30*time.Second)
+	orch := analyzer.NewOrchestrator(registry, cfg.Limits.Workers, 30*time.Second)
 	if maxFileSize > 0 {
 		orch.SetMaxFileSize(maxFileSize)
 	}
 
+	// Stat before reading so oversized files never allocate memory unnecessarily.
 	fileProvider := func(relPath string) ([]byte, error) {
 		fullPath := filepath.Join(repo.Path, filepath.FromSlash(relPath))
+		if maxFileSize > 0 {
+			info, err := os.Lstat(fullPath)
+			if err != nil {
+				return nil, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				return nil, fmt.Errorf("refusing to read symlink %s", relPath)
+			}
+			if info.Size() > maxFileSize {
+				return nil, fmt.Errorf("file size %d exceeds limit %d", info.Size(), maxFileSize)
+			}
+		}
 		return os.ReadFile(fullPath)
 	}
 
@@ -263,8 +302,7 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 		fmt.Printf("Warning: Analysis ended with error: %v\n", orchErr)
 	}
 
-	// 5. Build backward-compatible AnalysisReport
-	fmt.Println("Calculating metrics and health score...")
+	fmt.Println("Calculating metrics, architecture graph, and health score...")
 	resolvedBranch := branch
 	if b, ok := repo.Metadata["branch"]; ok && b != "" {
 		resolvedBranch = b
@@ -278,39 +316,65 @@ func runAnalysis(target, branch string, ciMode bool, format, outDir string) {
 	if srcType == "github" {
 		srcMeta.Repository = target
 	}
-	analysisReport := analyzer.BuildReport(target, repo.Path, output, srcMeta)
 
-	// 6. Generate Output
+	analysisReport := analyzer.BuildReportWithConfig(ctx, target, repo.Path, output, srcMeta, cfg.Architecture)
+	return output, analysisReport, cfg, nil
+}
+
+func runAnalysis(target, branch string, ciMode bool, format, outDir, configPath, saveBaselinePath string) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	output, analysisReport, cfg, err := executePipeline(ctx, target, branch, configPath)
+	if err != nil {
+		fmt.Printf("Error: %v\n", err)
+		os.Exit(1)
+	}
+
 	fmt.Printf("Analysis complete. Preparing output in %s format...\n", format)
 	customOut := outDir != ""
 	outputDir := outDir
 	if !customOut {
 		outputDir = filepath.Join(".", ".codescope", "report")
 	}
-	singleFile := format == "html-single" || customOut
 
-	if err := report.GenerateReportFiles(analysisReport, outputDir, singleFile, !customOut); err != nil {
-		fmt.Printf("Error generating report: %v\n", err)
-		os.Exit(1)
+	if format == "json" {
+		if err := report.GenerateJSONOnly(analysisReport, outputDir); err != nil {
+			fmt.Printf("Error generating JSON report: %v\n", err)
+			os.Exit(1)
+		}
+	} else {
+		singleFile := format == "html-single" || customOut
+		if err := report.GenerateReportFiles(analysisReport, outputDir, singleFile, !customOut); err != nil {
+			fmt.Printf("Error generating report: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
-	// 7. Print summary diagnostics
-	printSummary(output, outputDir, !customOut)
+	if saveBaselinePath != "" && analysisReport.Architecture != nil {
+		if err := saveArchBaseline(saveBaselinePath, analysisReport.Architecture); err != nil {
+			fmt.Printf("Error saving baseline: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Baseline saved    : %s\n", saveBaselinePath)
+	}
+
+	printSummary(output, outputDir, !customOut && format != "json", format == "json")
 
 	if ciMode {
-		minHealth := 80
-		if cfg != nil && cfg.QualityGate.MinimumHealth > 0 {
-			minHealth = cfg.QualityGate.MinimumHealth
+		gate := cfg.QualityGate
+		if gate.MinimumHealth == 0 {
+			gate.MinimumHealth = 80
 		}
-		if analysisReport.Health.Overall < minHealth {
-			fmt.Printf("CI Quality Gate Failed: Health score %d is below threshold (%d).\n", analysisReport.Health.Overall, minHealth)
+		if err := analyzer.EvaluateQualityGate(&analysisReport, gate); err != nil {
+			fmt.Printf("CI Quality Gate Failed: %v\n", err)
 			os.Exit(2)
 		}
 		fmt.Println("CI Quality Gate Passed.")
 	}
 }
 
-func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bool) {
+func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored, jsonOnly bool) {
 	fmt.Printf("\n--- Analysis Summary ---\n")
 	fmt.Printf("Files discovered  : %d\n", output.Discovered)
 	fmt.Printf("Files supported   : %d\n", output.SupportedFiles)
@@ -372,7 +436,9 @@ func printSummary(output *analyzer.AnalysisOutput, outputDir string, mirrored bo
 	if err != nil {
 		absOutDir = outputDir
 	}
-	fmt.Printf("HTML report       : %s\n", filepath.Join(absOutDir, "index.html"))
+	if !jsonOnly {
+		fmt.Printf("HTML report       : %s\n", filepath.Join(absOutDir, "index.html"))
+	}
 	fmt.Printf("JSON report       : %s\n", filepath.Join(absOutDir, "analysis.json"))
 	if mirrored {
 		if absCodebase, err := filepath.Abs(filepath.Join(".", ".codebase", "index.html")); err == nil {

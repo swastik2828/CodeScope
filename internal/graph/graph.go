@@ -1,11 +1,19 @@
 package graph
 
-import "github.com/swastik2828/CodeScope/internal/model"
+// Edge represents a directed dependency relationship between two graph nodes.
+type Edge struct {
+	ID     string `json:"id"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Type   string `json:"type"` // e.g., "import", "package", "reexport"
+	Weight int    `json:"weight"`
+}
 
-// Graph represents a directed dependency graph
+// Graph represents a directed dependency graph with deduplicated edges.
 type Graph struct {
-	Nodes map[string]*Node
-	Edges []model.Edge
+	Nodes   map[string]*Node
+	Edges   []Edge
+	edgeSet map[string]struct{}
 }
 
 type Node struct {
@@ -16,24 +24,41 @@ type Node struct {
 
 func NewGraph() *Graph {
 	return &Graph{
-		Nodes: make(map[string]*Node),
-		Edges: make([]model.Edge, 0),
+		Nodes:   make(map[string]*Node),
+		Edges:   make([]Edge, 0),
+		edgeSet: make(map[string]struct{}),
 	}
 }
 
+// EnsureNode creates a node if it does not already exist.
+func (g *Graph) EnsureNode(id string) *Node {
+	if n, exists := g.Nodes[id]; exists {
+		return n
+	}
+	n := &Node{ID: id}
+	g.Nodes[id] = n
+	return n
+}
+
+// AddEdge inserts a directed edge idempotently (deduplicated by from->to).
 func (g *Graph) AddEdge(from, to, edgeType string, weight int) {
-	if _, exists := g.Nodes[from]; !exists {
-		g.Nodes[from] = &Node{ID: from}
+	if g.edgeSet == nil {
+		g.edgeSet = make(map[string]struct{})
 	}
-	if _, exists := g.Nodes[to]; !exists {
-		g.Nodes[to] = &Node{ID: to}
+	fromNode := g.EnsureNode(from)
+	toNode := g.EnsureNode(to)
+
+	id := from + "->" + to
+	if _, exists := g.edgeSet[id]; exists {
+		return
 	}
+	g.edgeSet[id] = struct{}{}
 
-	g.Nodes[from].Dependencies = append(g.Nodes[from].Dependencies, g.Nodes[to])
-	g.Nodes[to].Dependents = append(g.Nodes[to].Dependents, g.Nodes[from])
+	fromNode.Dependencies = append(fromNode.Dependencies, toNode)
+	toNode.Dependents = append(toNode.Dependents, fromNode)
 
-	g.Edges = append(g.Edges, model.Edge{
-		ID:     from + "->" + to,
+	g.Edges = append(g.Edges, Edge{
+		ID:     id,
 		From:   from,
 		To:     to,
 		Type:   edgeType,

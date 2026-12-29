@@ -1,32 +1,37 @@
 package model
 
-import "time"
+import (
+	"time"
 
-// Schema definitions for Versioned JSON output
+	"github.com/swastik2828/CodeScope/internal/architecture"
+)
+
+// Schema definitions for Versioned JSON output.
 const (
-	CurrentSchemaVersion = "2.0"
+	CurrentSchemaVersion = "2.1"
 	ToolName             = "CodeScope"
-	ToolVersion          = "2.0.0"
+	ToolVersion          = "2.1.0"
 )
 
 type AnalysisReport struct {
-	SchemaVersion     string           `json:"schemaVersion"`
-	Tool              ToolMetadata     `json:"tool"`
-	Metadata          RepoMetadata     `json:"metadata"`
-	Source            SourceMetadata   `json:"source"`
-	Languages         map[string]Lang  `json:"languages"`
-	LanguagesDetected map[string]int   `json:"languagesDetected,omitempty"`
-	Files             []FileNode       `json:"files"`
-	Graph             DependencyGraph  `json:"graph"`
-	Issues            []Issue          `json:"issues"`
-	Health            HealthScore      `json:"health"`
-	Partial           bool             `json:"partial,omitempty"`
-	Diagnostics       []FileDiagnostic `json:"diagnostics,omitempty"`
-	Skipped           []SkippedFile    `json:"skipped,omitempty"`
-	SkippedFiles      int              `json:"skippedFiles,omitempty"`
-	SupportedFiles    int              `json:"supportedFiles,omitempty"`
-	UnsupportedFiles  int              `json:"unsupportedFiles,omitempty"`
-	UnknownFiles      int              `json:"unknownFiles,omitempty"`
+	SchemaVersion     string               `json:"schemaVersion"`
+	Tool              ToolMetadata         `json:"tool"`
+	Metadata          RepoMetadata         `json:"metadata"`
+	Source            SourceMetadata       `json:"source"`
+	Languages         map[string]Lang      `json:"languages"`
+	LanguagesDetected map[string]int       `json:"languagesDetected,omitempty"`
+	Files             []FileNode           `json:"files"`
+	Graph             DependencyGraph      `json:"graph"`
+	Issues            []Issue              `json:"issues"`
+	Health            HealthScore          `json:"health"`
+	Architecture      *architecture.Report `json:"architecture,omitempty"`
+	Partial           bool                 `json:"partial,omitempty"`
+	Diagnostics       []FileDiagnostic     `json:"diagnostics,omitempty"`
+	Skipped           []SkippedFile        `json:"skipped,omitempty"`
+	SkippedFiles      int                  `json:"skippedFiles,omitempty"`
+	SupportedFiles    int                  `json:"supportedFiles,omitempty"`
+	UnsupportedFiles  int                  `json:"unsupportedFiles,omitempty"`
+	UnknownFiles      int                  `json:"unknownFiles,omitempty"`
 }
 
 type FileDiagnostic struct {

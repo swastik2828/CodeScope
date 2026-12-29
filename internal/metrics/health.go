@@ -91,29 +91,39 @@ func (he *HealthEngine) Calculate(files []model.FileNode, cycles [][]string) mod
 
 func (he *HealthEngine) calculateComplexity(files []model.FileNode) (int, []model.Evidence) {
 	highComplexityCount := 0
+	totalFuncs := 0
 
-	// Utilize the files parameter to satisfy the linter
 	for _, file := range files {
 		for _, fn := range file.Functions {
+			totalFuncs++
 			if fn.Complexity > 20 {
+				highComplexityCount++
+			}
+		}
+		for _, cls := range file.Classes {
+			if cls.Complexity > 20 {
 				highComplexityCount++
 			}
 		}
 	}
 
 	var evidence []model.Evidence
-	score := 85
+	score := 100
 
 	if highComplexityCount > 0 {
-		score -= (highComplexityCount * 5)
+		deduction := highComplexityCount * 5
+		if deduction > 70 {
+			deduction = 70
+		}
+		score -= deduction
 		evidence = append(evidence, model.Evidence{
 			Type:        "negative",
-			Description: fmt.Sprintf("Found %d functions exhibiting critical complexity (>20).", highComplexityCount),
+			Description: fmt.Sprintf("Found %d symbol(s) exhibiting critical complexity (>20) across %d functions/methods.", highComplexityCount, totalFuncs),
 		})
 	} else {
 		evidence = append(evidence, model.Evidence{
 			Type:        "positive",
-			Description: "Majority of functions exhibit low complexity.",
+			Description: "All analyzed functions and methods exhibit manageable cyclomatic complexity (<=20).",
 		})
 	}
 

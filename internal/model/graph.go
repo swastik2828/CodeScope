@@ -1,5 +1,7 @@
 package model
 
+import "github.com/swastik2828/CodeScope/internal/graph"
+
 type FileNode struct {
 	Path         string   `json:"path"`
 	Language     string   `json:"language"`
@@ -32,10 +34,5 @@ type DependencyGraph struct {
 	Edges []Edge `json:"edges"`
 }
 
-type Edge struct {
-	ID     string `json:"id"`
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Type   string `json:"type"` // e.g., "import", "call"
-	Weight int    `json:"weight"`
-}
+// Edge is a type alias to graph.Edge so graph and model stay decoupled without breaking callers.
+type Edge = graph.Edge
